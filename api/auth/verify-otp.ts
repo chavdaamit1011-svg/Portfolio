@@ -12,6 +12,8 @@ import {
 import {
   parseUserAgent,
   isIpBlocked,
+  isDeviceBlocked,
+  createOrUpdateAdminSession,
   logLoginAttempt,
 } from '../_lib/securityStore.js'
 
@@ -69,6 +71,14 @@ export default async function handler(req: VercelRequest, res: ApiResponse) {
   try {
     const body = await parseBody(req)
     const submittedOtp = body.otp
+    const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : ''
+
+    if (deviceId && (await isDeviceBlocked(deviceId))) {
+      return res.status(403).json({
+        blocked: true,
+        error: 'This device has been blocked by admin.',
+      })
+    }
 
     if (!isValidOtp(submittedOtp)) {
       return sendGenericError(res, 400, 'Please enter a valid 6-digit OTP.')
@@ -159,14 +169,21 @@ export default async function handler(req: VercelRequest, res: ApiResponse) {
     }
     global._otpMetaMem = undefined
 
+    const session = await createOrUpdateAdminSession(deviceId, ip, uaInfo)
+
     await logLoginAttempt({
       ip,
+      deviceId: session.deviceId,
       ...uaInfo,
       action: 'OTP_SUCCESS',
       note: 'Admin logged in successfully',
     })
 
-    return res.status(200).json({ ok: true })
+    return res.status(200).json({
+      ok: true,
+      sessionId: session.sessionId,
+      deviceId: session.deviceId,
+    })
   } catch (err) {
     return sendGenericError(res, 500, 'Verification failed. Please try again.', err)
   }

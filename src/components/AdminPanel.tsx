@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
+  LayoutDashboard,
   BarChart3,
   Users,
   MousePointerClick,
@@ -57,6 +58,12 @@ import AdminContentManager from './AdminContentManager'
 import AdminResumeManager from './AdminResumeManager'
 import AdminSecurityManager from './AdminSecurityManager'
 import AdminContactLeads from './AdminContactLeads'
+import AdminOverview from './AdminOverview'
+import DateRangeFilter, {
+  DEFAULT_DATE_RANGE,
+  filterAnalyticsByDateRange,
+  type DateRangeState,
+} from './DateRangeFilter'
 import LiquidBubbles from './LiquidBubbles'
 import {
   getContentStore,
@@ -68,7 +75,7 @@ import {
 import logoAmit from '../assets/logoAmit.png'
 import '../styles/admin.css'
 
-type AdminTab = 'analytics' | 'leads' | ContentSectionKey | 'resume' | 'security'
+type AdminTab = 'overview' | 'analytics' | 'leads' | ContentSectionKey | 'resume' | 'security'
 
 const ADMIN_TABS: {
   id: AdminTab
@@ -76,6 +83,12 @@ const ADMIN_TABS: {
   subtitle: string
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>
 }[] = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    subtitle: 'All real-time KPIs across analytics, leads, portfolio content & security',
+    icon: LayoutDashboard,
+  },
   {
     id: 'analytics',
     label: 'Analytics',
@@ -133,6 +146,19 @@ const ADMIN_TABS: {
 ]
 
 const AUTH_SESSION_KEY = 'portfolio_admin_unlocked'
+const ADMIN_SESSION_ID_KEY = 'portfolio_admin_session_id'
+const ADMIN_DEVICE_ID_KEY = 'portfolio_admin_device_id'
+
+function getOrCreateAdminDeviceId(): string {
+  if (typeof window === 'undefined') return 'server'
+  let id = localStorage.getItem(ADMIN_DEVICE_ID_KEY)
+  if (!id) {
+    id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+    localStorage.setItem(ADMIN_DEVICE_ID_KEY, id)
+  }
+  return id
+}
+
 const BAR_COLORS = ['#3b82f6', '#6366f1', '#0ea5e9', '#8b5cf6', '#14b8a6', '#f59e0b']
 
 function DeviceIcon({ type }: { type: 'Desktop' | 'Mobile' | 'Tablet' }) {
@@ -158,12 +184,12 @@ export default function AdminPanel() {
   const [isBlocked, setIsBlocked] = useState(false)
   const [pinError, setPinError] = useState('')
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('analytics')
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview')
   const [content, setContent] = useState<PortfolioContentStore>(() => getContentStore())
   const [store, setStore] = useState<AnalyticsStore>(() => getAnalyticsStore())
   const [selectedVisitor, setSelectedVisitor] = useState<VisitorRecord | null>(null)
   const [visitorSearch, setVisitorSearch] = useState('')
-  const [clickSearch, setClickSearch] = useState('')
+  const [dateRange, setDateRange] = useState<DateRangeState>(DEFAULT_DATE_RANGE)
   const [deviceFilter, setDeviceFilter] = useState<'All' | 'Desktop' | 'Mobile' | 'Tablet'>('All')
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -230,6 +256,51 @@ export default function AdminPanel() {
       .catch(() => {})
   }, [unlocked])
 
+  // Auto-logout heartbeat: detects remote Remove/Block Device & tracks Wi-Fi IP changes on the SAME device
+  useEffect(() => {
+    if (!unlocked) return
+    let active = true
+
+    const ping = async () => {
+      const sessionId = sessionStorage.getItem(ADMIN_SESSION_ID_KEY) || ''
+      const deviceId = getOrCreateAdminDeviceId()
+      try {
+        const res = await fetch('/api/security/heartbeat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, deviceId }),
+        })
+        if (!active) return
+        if (res.status === 401) {
+          const data = (await res.json().catch(() => ({}))) as { reason?: string }
+          sessionStorage.removeItem(AUTH_SESSION_KEY)
+          sessionStorage.removeItem(ADMIN_SESSION_ID_KEY)
+          setUnlocked(false)
+          setAuthStep('pin')
+          setSelectedVisitor(null)
+          if (data.reason === 'device_blocked') {
+            setIsBlocked(true)
+            setPinError('This device has been blocked by admin.')
+          } else if (data.reason === 'ip_blocked') {
+            setIsBlocked(true)
+            setPinError('Your IP has been blocked by admin.')
+          } else {
+            setPinError('You were signed out from another device.')
+          }
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    }
+
+    void ping()
+    const timer = window.setInterval(ping, 15000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [unlocked])
+
   // Countdown timer for Resend OTP button
   useEffect(() => {
     if (resendCooldown <= 0) return
@@ -242,10 +313,11 @@ export default function AdminPanel() {
     setAuthLoading(true)
     setPinError('')
     try {
+      const deviceId = getOrCreateAdminDeviceId()
       const res = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: pinValue, isResend }),
+        body: JSON.stringify({ pin: pinValue, isResend, deviceId }),
       })
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean
@@ -297,17 +369,25 @@ export default function AdminPanel() {
     setAuthLoading(true)
     setPinError('')
     try {
+      const deviceId = getOrCreateAdminDeviceId()
       const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ otp: code }),
+        body: JSON.stringify({ otp: code, deviceId }),
       })
-      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        sessionId?: string
+        deviceId?: string
+        error?: string
+      }
       if (!res.ok || !json.ok) {
         setPinError(json.error || 'Invalid or expired OTP.')
         return
       }
       sessionStorage.setItem(AUTH_SESSION_KEY, '1')
+      if (json.sessionId) sessionStorage.setItem(ADMIN_SESSION_ID_KEY, json.sessionId)
+      if (json.deviceId) localStorage.setItem(ADMIN_DEVICE_ID_KEY, json.deviceId)
       setUnlocked(true)
       setPinInput('')
       setOtpInput('')
@@ -326,16 +406,22 @@ export default function AdminPanel() {
     showToast(`Copied: ${text}`)
   }
 
+  // Date-range filtered analytics store (powers all Overview & Analytics graphs & KPIs)
+  const filteredStore = useMemo(
+    () => filterAnalyticsByDateRange(store, dateRange),
+    [store, dateRange]
+  )
+
   // Aggregated Metrics
   const stats = useMemo(() => {
-    const totalVisitors = store.visitors.length
-    const totalPageViews = store.pageViews.length
-    const totalClicks = store.clicks.length
-    const totalDuration = store.pageViews.reduce((acc, p) => acc + (p.durationSec || 0), 0)
+    const totalVisitors = filteredStore.visitors.length
+    const totalPageViews = filteredStore.pageViews.length
+    const totalClicks = filteredStore.clicks.length
+    const totalDuration = filteredStore.pageViews.reduce((acc, p) => acc + (p.durationSec || 0), 0)
     const avgDuration = totalPageViews > 0 ? Math.round(totalDuration / totalPageViews) : 0
 
     const pageMap = new Map<string, { page: string; path: string; views: number; totalSec: number }>()
-    for (const pv of store.pageViews) {
+    for (const pv of filteredStore.pageViews) {
       const existing = pageMap.get(pv.path) || {
         page: pv.pageTitle || pv.path,
         path: pv.path,
@@ -354,7 +440,7 @@ export default function AdminPanel() {
       .sort((a, b) => b.totalSec - a.totalSec)
 
     const btnMap = new Map<string, { label: string; count: number; type: string }>()
-    for (const clk of store.clicks) {
+    for (const clk of filteredStore.clicks) {
       const key = clk.label.toLowerCase()
       const existing = btnMap.get(key) || {
         label: clk.label,
@@ -367,7 +453,7 @@ export default function AdminPanel() {
     const topButtons = Array.from(btnMap.values()).sort((a, b) => b.count - a.count)
 
     const devCounts = { Desktop: 0, Mobile: 0, Tablet: 0 }
-    for (const v of store.visitors) {
+    for (const v of filteredStore.visitors) {
       devCounts[v.deviceType] = (devCounts[v.deviceType] || 0) + 1
     }
     const deviceData = [
@@ -386,11 +472,11 @@ export default function AdminPanel() {
       topButtons,
       deviceData,
     }
-  }, [store])
+  }, [filteredStore])
 
   const filteredVisitors = useMemo(() => {
     const q = visitorSearch.trim().toLowerCase()
-    return store.visitors.filter((v) => {
+    return filteredStore.visitors.filter((v) => {
       if (deviceFilter !== 'All' && v.deviceType !== deviceFilter) return false
       if (!q) return true
       return (
@@ -402,19 +488,73 @@ export default function AdminPanel() {
         v.timezone.toLowerCase().includes(q)
       )
     })
-  }, [store.visitors, visitorSearch, deviceFilter])
+  }, [filteredStore.visitors, visitorSearch, deviceFilter])
 
-  const filteredClicks = useMemo(() => {
-    const q = clickSearch.trim().toLowerCase()
-    if (!q) return store.clicks
-    return store.clicks.filter(
-      (c) =>
-        c.label.toLowerCase().includes(q) ||
-        c.path.toLowerCase().includes(q) ||
-        c.deviceId.toLowerCase().includes(q) ||
-        c.elementType.toLowerCase().includes(q)
-    )
-  }, [store.clicks, clickSearch])
+  const hourlyTraffic = useMemo(() => {
+    const formatHour = (h: number) => {
+      if (h === 0) return '12a'
+      if (h === 12) return '12p'
+      return h < 12 ? `${h}a` : `${h - 12}p`
+    }
+    const formatHourFull = (h: number) => {
+      if (h === 0) return '12:00 AM'
+      if (h === 12) return '12:00 PM'
+      return h < 12 ? `${h}:00 AM` : `${h - 12}:00 PM`
+    }
+
+    const buckets = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      label: formatHour(hour),
+      fullLabel: formatHourFull(hour),
+      views: 0,
+      clicks: 0,
+      total: 0,
+    }))
+
+    for (const pv of filteredStore.pageViews) {
+      const d = new Date(pv.enteredAt)
+      if (!Number.isNaN(d.getTime())) {
+        const h = d.getHours()
+        buckets[h].views += 1
+        buckets[h].total += 1
+      }
+    }
+
+    for (const clk of filteredStore.clicks) {
+      const d = new Date(clk.timestamp)
+      if (!Number.isNaN(d.getTime())) {
+        const h = d.getHours()
+        buckets[h].clicks += 1
+        buckets[h].total += 1
+      }
+    }
+
+    let peak = buckets[0]
+    let morning = 0
+    let afternoon = 0
+    let evening = 0
+    let night = 0
+
+    for (const b of buckets) {
+      if (b.total > peak.total) peak = b
+      if (b.hour >= 6 && b.hour < 12) morning += b.total
+      else if (b.hour >= 12 && b.hour < 18) afternoon += b.total
+      else if (b.hour >= 18 && b.hour < 24) evening += b.total
+      else night += b.total
+    }
+
+    return {
+      buckets,
+      peak,
+      hasData: filteredStore.pageViews.length > 0 || filteredStore.clicks.length > 0,
+      periods: [
+        { label: 'Morning', range: '6a–12p', count: morning },
+        { label: 'Afternoon', range: '12p–6p', count: afternoon },
+        { label: 'Evening', range: '6p–12a', count: evening },
+        { label: 'Night', range: '12a–6a', count: night },
+      ],
+    }
+  }, [filteredStore.pageViews, filteredStore.clicks])
 
   // SPATIAL UI LOGIN SCREEN WITH INTERACTIVE LIQUID WATER BUBBLES
   if (!unlocked) {
@@ -860,7 +1000,16 @@ export default function AdminPanel() {
               variant="danger"
               className="w-100 justify-content-center"
               onClick={() => {
+                const sessionId = sessionStorage.getItem(ADMIN_SESSION_ID_KEY) || ''
+                if (sessionId) {
+                  void fetch('/api/security/sessions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'revoke', sessionId }),
+                  }).catch(() => {})
+                }
                 sessionStorage.removeItem(AUTH_SESSION_KEY)
+                sessionStorage.removeItem(ADMIN_SESSION_ID_KEY)
                 setUnlocked(false)
                 setPinInput('')
                 setSelectedVisitor(null)
@@ -884,34 +1033,48 @@ export default function AdminPanel() {
               </p>
             </div>
 
-            {activeTab === 'analytics' && (
+            {(activeTab === 'overview' || activeTab === 'analytics') && (
               <div className="d-flex flex-wrap align-items-center gap-2">
-                <MotionButton onClick={() => exportAnalyticsJSON()}>
-                  <Download size={15} /> Export
-                </MotionButton>
-                <MotionButton
-                  variant="danger"
-                  onClick={() => {
-                    clearAnalyticsStore()
-                    setStore(getAnalyticsStore())
-                    setSelectedVisitor(null)
-                    showToast('Analytics data cleared')
-                  }}
-                >
-                  <Trash2 size={15} /> Clear
-                </MotionButton>
-                <Link to="/" className="d-lg-none text-decoration-none">
-                  <MotionButton>
-                    <ArrowLeft size={15} />
-                  </MotionButton>
-                </Link>
+                <DateRangeFilter value={dateRange} onChange={setDateRange} />
+                {activeTab === 'analytics' && (
+                  <>
+                    <MotionButton onClick={() => exportAnalyticsJSON()}>
+                      <Download size={15} /> Export
+                    </MotionButton>
+                    <MotionButton
+                      variant="danger"
+                      onClick={() => {
+                        clearAnalyticsStore()
+                        setStore(getAnalyticsStore())
+                        setSelectedVisitor(null)
+                        showToast('Analytics data cleared')
+                      }}
+                    >
+                      <Trash2 size={15} /> Clear
+                    </MotionButton>
+                    <Link to="/" className="d-lg-none text-decoration-none">
+                      <MotionButton>
+                        <ArrowLeft size={15} />
+                      </MotionButton>
+                    </Link>
+                  </>
+                )}
               </div>
             )}
           </header>
 
           {/* TAB CONTENT */}
           <AnimatePresence mode="wait">
-            {activeTab === 'analytics' ? (
+            {activeTab === 'overview' ? (
+              <AdminOverview
+                key="overview"
+                store={filteredStore}
+                stats={stats}
+                content={content}
+                onNavigate={(tab) => setActiveTab(tab)}
+                onToast={showToast}
+              />
+            ) : activeTab === 'analytics' ? (
               <motion.div
                 key="analytics-tab"
                 initial={{ opacity: 0, y: 12 }}
@@ -993,7 +1156,7 @@ export default function AdminPanel() {
             </div>
 
             {/* 2. ACTIVITY TREND CHART */}
-            <ActivityTrendChart pageViews={store.pageViews} clicks={store.clicks} />
+            <ActivityTrendChart pageViews={filteredStore.pageViews} clicks={filteredStore.clicks} />
 
             {/* 3. CLICKABLE VISITORS & DEVICES TABLE (Main User Journey Entry) */}
             <div className="clay-card p-4">
@@ -1294,62 +1457,110 @@ export default function AdminPanel() {
               </div>
 
               <div className="col-xl-7">
-                <div className="clay-card p-4 h-100">
+                <div className="clay-card p-4 h-100 d-flex flex-column">
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                     <div>
-                      <h5 className="fw-bold mb-0" style={{ color: '#0f172a' }}>Button &amp; Link Clicks</h5>
-                      <span className="small" style={{ color: '#64748b' }}>Filtered across all users</span>
+                      <h5 className="fw-bold mb-0" style={{ color: '#0f172a' }}>Peak Traffic by Hour</h5>
+                      <span className="small" style={{ color: '#64748b' }}>
+                        Most active hours based on page views &amp; clicks
+                      </span>
                     </div>
-                    <div className="position-relative" style={{ minWidth: 200 }}>
-                      <Search
-                        size={14}
-                        color="#94a3b8"
-                        style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }}
-                      />
-                      <input
-                        type="text"
-                        value={clickSearch}
-                        onChange={(e) => setClickSearch(e.target.value)}
-                        placeholder="Filter clicks..."
-                        className="clay-input w-100 py-2 ps-5 pe-3 small"
-                      />
-                    </div>
+                    {hourlyTraffic.hasData && (
+                      <span
+                        className="px-3 py-1 rounded-pill small fw-semibold"
+                        style={{
+                          background: '#eff6ff',
+                          color: '#1d4ed8',
+                          fontSize: '0.76rem',
+                        }}
+                      >
+                        Peak: {hourlyTraffic.peak.fullLabel} ({hourlyTraffic.peak.total})
+                      </span>
+                    )}
                   </div>
-                  <div className="admin-scroll" style={{ maxHeight: 280 }}>
-                    <table className="admin-table w-100 mb-0">
-                      <thead>
-                        <tr>
-                          <th>Button / Label</th>
-                          <th>Page</th>
-                          <th>Target</th>
-                          <th>Time</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredClicks.length > 0 ? (
-                          filteredClicks.slice(0, 40).map((clk) => (
-                            <tr key={clk.id}>
-                              <td className="fw-bold">{clk.label}</td>
-                              <td>
-                                <code className="small" style={{ color: '#475569' }}>{clk.path}</code>
-                              </td>
-                              <td className="small text-truncate" style={{ maxWidth: 160, color: '#64748b' }}>
-                                {clk.target || '—'}
-                              </td>
-                              <td className="small" style={{ color: '#64748b' }}>
-                                {formatRelativeTime(clk.timestamp)}
-                              </td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={4} className="text-center py-4" style={{ color: '#94a3b8' }}>
-                              No button clicks recorded yet.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
+
+                  <div className="flex-grow-1" style={{ width: '100%', minHeight: 205 }}>
+                    {hourlyTraffic.hasData ? (
+                      <ResponsiveContainer width="100%" height={205}>
+                        <BarChart
+                          data={hourlyTraffic.buckets}
+                          margin={{ top: 8, right: 8, left: -24, bottom: 2 }}
+                        >
+                          <CartesianGrid
+                            stroke="#e5e7eb"
+                            strokeDasharray="3 3"
+                            vertical={false}
+                          />
+                          <XAxis
+                            dataKey="label"
+                            tick={{ fill: '#64748b', fontSize: 10 }}
+                            axisLine={{ stroke: '#e2e8f0' }}
+                            tickLine={false}
+                            interval={2}
+                          />
+                          <YAxis
+                            allowDecimals={false}
+                            tick={{ fill: '#64748b', fontSize: 10 }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            cursor={{ fill: 'rgba(15, 23, 42, 0.05)' }}
+                            contentStyle={{
+                              background: '#ffffff',
+                              border: '1px solid #e5e7eb',
+                              borderRadius: 8,
+                              boxShadow: 'none',
+                              fontSize: '0.78rem',
+                              color: '#111827',
+                              padding: '6px 10px',
+                            }}
+                            labelFormatter={(_, payload) =>
+                              payload?.[0]?.payload?.fullLabel || ''
+                            }
+                            formatter={(val, name) => [
+                              String(val ?? 0),
+                              name === 'total' ? 'Total Events' : String(name ?? ''),
+                            ]}
+                            labelStyle={{ fontWeight: 700, color: '#111827', marginBottom: 2 }}
+                          />
+                          <Bar
+                            dataKey="total"
+                            name="Total Events"
+                            fill="#0f172a"
+                            barSize={8}
+                            radius={[3, 3, 0, 0]}
+                            isAnimationActive={false}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="h-100 d-flex align-items-center justify-content-center small" style={{ color: '#94a3b8' }}>
+                        No hourly traffic data recorded yet.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Period breakdown summary */}
+                  <div
+                    className="row g-2 pt-3 mt-2"
+                    style={{ borderTop: '1px solid rgba(226,232,240,0.8)' }}
+                  >
+                    {hourlyTraffic.periods.map((p) => (
+                      <div key={p.label} className="col-6 col-sm-3">
+                        <div
+                          className="rounded-3 px-2.5 py-2 text-center"
+                          style={{ background: 'rgba(248,250,252,0.9)' }}
+                        >
+                          <div className="fw-bold small" style={{ color: '#0f172a' }}>
+                            {p.count}
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                            {p.label} ({p.range})
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -1360,7 +1571,16 @@ export default function AdminPanel() {
             ) : activeTab === 'resume' ? (
               <AdminResumeManager key="resume" onToast={showToast} />
             ) : activeTab === 'security' ? (
-              <AdminSecurityManager key="security" onToast={showToast} />
+              <AdminSecurityManager
+                key="security"
+                onToast={showToast}
+                currentSessionId={
+                  typeof window !== 'undefined'
+                    ? sessionStorage.getItem(ADMIN_SESSION_ID_KEY) || ''
+                    : ''
+                }
+                currentDeviceId={getOrCreateAdminDeviceId()}
+              />
             ) : (
               <AdminContentManager
                 key={activeTab}

@@ -41,10 +41,19 @@ function createLocalApiPlugin() {
       let mongoClientPromise = null
       let otpMem = null
       const blockedMem = new Map()
+      const blockedDevicesMem = new Map()
+      const sessionsMem = new Map()
       const pinFailMem = new Map()
       const attemptsMem = []
       const contactLeadsMem = []
       const rateMem = new Map()
+
+      const mergeIpHistory = (existing, newIp) => {
+        const cleanIp = String(newIp || '').trim()
+        const arr = Array.isArray(existing) ? existing.filter((x) => x && x !== cleanIp) : []
+        if (cleanIp) arr.unshift(cleanIp)
+        return arr.slice(0, 10)
+      }
 
       const getDb = async () => {
         if (!mongoClientPromise) {
@@ -140,21 +149,125 @@ function createLocalApiPlugin() {
             return sendJson(res, 200, { blocked: Boolean(b), ip, reason: b?.reason || null })
           }
 
-          // Security Logs
+          // Security Logs (includes Gmail-style activeSessions & blockedDevices)
           if (url === '/api/security/logs' && req.method === 'GET') {
             try {
               const db = await getDb()
-              const [blockedIps, attempts] = await Promise.all([
+              const [blockedIps, blockedDevices, activeSessions, attempts] = await Promise.all([
                 db.collection('blocked_ips').find({}, { projection: { _id: 0 } }).sort({ blockedAt: -1 }).limit(100).toArray(),
+                db.collection('blocked_devices').find({}, { projection: { _id: 0 } }).sort({ blockedAt: -1 }).limit(100).toArray(),
+                db.collection('admin_sessions').find({ status: 'active' }, { projection: { _id: 0 } }).sort({ lastActiveAt: -1 }).limit(50).toArray(),
                 db.collection('login_attempts').find({}, { projection: { _id: 0 } }).sort({ timestamp: -1 }).limit(150).toArray(),
               ])
-              return sendJson(res, 200, { blockedIps, attempts })
+              return sendJson(res, 200, { blockedIps, blockedDevices, activeSessions, attempts })
             } catch {
               return sendJson(res, 200, {
                 blockedIps: Array.from(blockedMem.values()),
+                blockedDevices: Array.from(blockedDevicesMem.values()),
+                activeSessions: Array.from(sessionsMem.values()).filter((s) => s.status === 'active'),
                 attempts: [...attemptsMem],
               })
             }
+          }
+
+          // Security Heartbeat (auto-logout revoked/blocked devices & track Wi-Fi IP changes)
+          if (url === '/api/security/heartbeat' && req.method === 'POST') {
+            const body = await readBody(req)
+            const sessionId = String(body.sessionId || '').trim()
+            const deviceId = String(body.deviceId || '').trim()
+
+            let devBlocked = blockedDevicesMem.get(deviceId) || null
+            if (!devBlocked && deviceId) {
+              try {
+                const db = await getDb()
+                devBlocked = await db.collection('blocked_devices').findOne({ deviceId })
+              } catch {
+                // ignore
+              }
+            }
+            if (devBlocked) return sendJson(res, 401, { valid: false, reason: 'device_blocked', ip })
+
+            const ipBlk = await checkBlocked(ip)
+            if (ipBlk) return sendJson(res, 401, { valid: false, reason: 'ip_blocked', ip })
+
+            if (!sessionId) return sendJson(res, 200, { valid: true, ip })
+
+            let sess = null
+            try {
+              const db = await getDb()
+              sess = await db.collection('admin_sessions').findOne({ sessionId }, { projection: { _id: 0 } })
+            } catch {
+              // ignore
+            }
+            if (!sess) sess = sessionsMem.get(sessionId) || null
+            if (!sess || sess.status !== 'active') return sendJson(res, 401, { valid: false, reason: 'session_revoked', ip })
+
+            const now = new Date().toISOString()
+            const ipHistory = mergeIpHistory(sess.ipHistory, ip)
+            sess = { ...sess, currentIp: ip, ipHistory, lastActiveAt: now }
+            sessionsMem.set(sessionId, sess)
+            try {
+              const db = await getDb()
+              await db.collection('admin_sessions').updateOne({ sessionId }, { $set: { currentIp: ip, ipHistory, lastActiveAt: now } })
+            } catch {
+              // ignore
+            }
+            return sendJson(res, 200, { valid: true, ip })
+          }
+
+          // Manage Active Sessions & Blocked Devices
+          if (url === '/api/security/sessions' && req.method === 'POST') {
+            const body = await readBody(req)
+            const action = String(body.action || '').trim()
+            const sessionId = String(body.sessionId || '').trim()
+            const deviceId = String(body.deviceId || '').trim()
+            const now = new Date().toISOString()
+
+            if (action === 'revoke' && sessionId) {
+              const mem = sessionsMem.get(sessionId)
+              if (mem) mem.status = 'revoked'
+              try {
+                const db = await getDb()
+                await db.collection('admin_sessions').updateOne({ sessionId }, { $set: { status: 'revoked', lastActiveAt: now } })
+              } catch {
+                // ignore
+              }
+              return sendJson(res, 200, { ok: true, action, sessionId })
+            }
+            if (action === 'block_device' && deviceId) {
+              let meta = { os: 'Other', browser: 'Other', deviceType: 'Desktop', lastIp: ip }
+              for (const s of sessionsMem.values()) {
+                if (s.deviceId === deviceId) {
+                  meta = { os: s.os, browser: s.browser, deviceType: s.deviceType, lastIp: s.currentIp }
+                  s.status = 'blocked'
+                }
+              }
+              try {
+                const db = await getDb()
+                const sDoc = await db.collection('admin_sessions').findOne({ deviceId }, { sort: { lastActiveAt: -1 } })
+                if (sDoc) meta = { os: sDoc.os, browser: sDoc.browser, deviceType: sDoc.deviceType, lastIp: sDoc.currentIp }
+                const blockDoc = { deviceId, ...meta, reason: 'Blocked by admin from Security panel', blockedAt: now }
+                blockedDevicesMem.set(deviceId, blockDoc)
+                await Promise.all([
+                  db.collection('blocked_devices').updateOne({ deviceId }, { $set: blockDoc }, { upsert: true }),
+                  db.collection('admin_sessions').updateMany({ deviceId }, { $set: { status: 'blocked', lastActiveAt: now } }),
+                ])
+              } catch {
+                blockedDevicesMem.set(deviceId, { deviceId, ...meta, reason: 'Blocked by admin from Security panel', blockedAt: now })
+              }
+              return sendJson(res, 200, { ok: true, action, deviceId })
+            }
+            if (action === 'unblock_device' && deviceId) {
+              blockedDevicesMem.delete(deviceId)
+              try {
+                const db = await getDb()
+                await db.collection('blocked_devices').deleteOne({ deviceId })
+              } catch {
+                // ignore
+              }
+              return sendJson(res, 200, { ok: true, action, deviceId })
+            }
+            return sendJson(res, 400, { error: 'Invalid action.' })
           }
 
           // Unblock IP
@@ -344,8 +457,64 @@ function createLocalApiPlugin() {
             } catch {
               // ignore
             }
-            await logAttempt({ ip, ...ua, action: 'OTP_SUCCESS', note: 'Admin logged in successfully' })
-            return sendJson(res, 200, { ok: true })
+            const deviceId = String(body.deviceId || '').trim() || `dev_${crypto.randomBytes(8).toString('hex')}`
+            const now = new Date().toISOString()
+
+            let existingSess = null
+            try {
+              const db = await getDb()
+              existingSess = await db.collection('admin_sessions').findOne({ deviceId, status: 'active' }, { projection: { _id: 0 } })
+            } catch {
+              // ignore
+            }
+            if (!existingSess) {
+              for (const s of sessionsMem.values()) {
+                if (s.deviceId === deviceId && s.status === 'active') {
+                  existingSess = s
+                  break
+                }
+              }
+            }
+
+            let session
+            if (existingSess) {
+              session = {
+                ...existingSess,
+                ...ua,
+                currentIp: ip,
+                ipHistory: mergeIpHistory(existingSess.ipHistory, ip),
+                lastActiveAt: now,
+                status: 'active',
+              }
+              sessionsMem.set(session.sessionId, session)
+              try {
+                const db = await getDb()
+                await db.collection('admin_sessions').updateOne({ sessionId: session.sessionId }, { $set: session }, { upsert: true })
+              } catch {
+                // ignore
+              }
+            } else {
+              session = {
+                sessionId: `sess_${crypto.randomBytes(16).toString('hex')}`,
+                deviceId,
+                ...ua,
+                currentIp: ip,
+                ipHistory: mergeIpHistory([], ip),
+                status: 'active',
+                createdAt: now,
+                lastActiveAt: now,
+              }
+              sessionsMem.set(session.sessionId, session)
+              try {
+                const db = await getDb()
+                await db.collection('admin_sessions').insertOne({ ...session })
+              } catch {
+                // ignore
+              }
+            }
+
+            await logAttempt({ ip, deviceId: session.deviceId, ...ua, action: 'OTP_SUCCESS', note: 'Admin logged in successfully' })
+            return sendJson(res, 200, { ok: true, sessionId: session.sessionId, deviceId: session.deviceId })
           }
 
           // Analytics summary

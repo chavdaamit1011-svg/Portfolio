@@ -38,6 +38,13 @@ interface AdminContactLeadsProps {
   onToast: (msg: string) => void
 }
 
+function formatDisplayIp(ip?: string): string {
+  if (!ip) return 'Unknown'
+  const clean = ip.trim().replace(/^::ffff:/, '')
+  if (clean === '::1' || clean === '127.0.0.1') return '127.0.0.1 (Local)'
+  return clean
+}
+
 function DeviceIcon({ type }: { type: string }) {
   if (type === 'Mobile') return <Smartphone size={14} />
   if (type === 'Tablet') return <Tablet size={14} />
@@ -328,7 +335,7 @@ export default function AdminContactLeads({ onToast }: AdminContactLeadsProps) {
                         <>
                           <span>•</span>
                           <code className="small" style={{ color: '#475569' }}>
-                            {lead.ip}
+                            {formatDisplayIp(lead.ip)}
                           </code>
                         </>
                       )}

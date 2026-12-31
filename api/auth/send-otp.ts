@@ -13,6 +13,7 @@ import {
 import {
   parseUserAgent,
   isIpBlocked,
+  isDeviceBlocked,
   logLoginAttempt,
   incrementPinFailure,
   resetPinFailures,
@@ -90,7 +91,15 @@ export default async function handler(req: VercelRequest, res: ApiResponse) {
   try {
     const body = await parseBody(req)
     const rawPin = typeof body.pin === 'string' ? body.pin.trim() : ''
+    const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : ''
     const isResend = Boolean(body.isResend)
+
+    if (deviceId && (await isDeviceBlocked(deviceId))) {
+      return res.status(403).json({
+        blocked: true,
+        error: 'This device has been blocked by admin.',
+      })
+    }
 
     if (!isValidPin(rawPin)) {
       const fail = await incrementPinFailure(ip, rawPin || '(invalid)', uaInfo, 3)
@@ -218,12 +227,15 @@ export default async function handler(req: VercelRequest, res: ApiResponse) {
       `,
     })
 
-    await logLoginAttempt({
-      ip,
-      ...uaInfo,
-      action: isResend ? 'OTP_RESENT' : 'PIN_SUCCESS',
-      note: isResend ? `Resend ${nextResendCount}/2` : 'OTP sent to admin email',
-    })
+    if (isResend) {
+      await logLoginAttempt({
+        ip,
+        deviceId: deviceId || undefined,
+        ...uaInfo,
+        action: 'OTP_RESENT',
+        note: `Resend ${nextResendCount}/2`,
+      })
+    }
 
     return res.status(200).json({
       ok: true,
