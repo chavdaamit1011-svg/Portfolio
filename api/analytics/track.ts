@@ -1,14 +1,17 @@
-import type { IncomingMessage, ServerResponse } from 'http'
+import type { IncomingMessage } from 'http'
 import { getAnalyticsDb } from '../_lib/mongodb'
+import {
+  type ApiResponse,
+  RATE_LIMITS,
+  getClientIp,
+  checkRateLimit,
+  isStrictString,
+  sendGenericError,
+} from '../_lib/security'
 
 interface VercelRequest extends IncomingMessage {
   method?: string
   body?: unknown
-}
-
-interface VercelResponse extends ServerResponse {
-  status: (code: number) => VercelResponse
-  json: (body: unknown) => void
 }
 
 async function parseBody(req: VercelRequest): Promise<Record<string, unknown>> {
@@ -18,24 +21,35 @@ async function parseBody(req: VercelRequest): Promise<Record<string, unknown>> {
   if (typeof req.body === 'string') {
     return JSON.parse(req.body) as Record<string, unknown>
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let raw = ''
     req.on('data', (chunk) => {
       raw += chunk
+      if (raw.length > 16384) {
+        req.destroy()
+        reject(new Error('Payload too large'))
+      }
     })
     req.on('end', () => {
       try {
         resolve(raw ? (JSON.parse(raw) as Record<string, unknown>) : {})
       } catch {
-        resolve({})
+        reject(new Error('Invalid JSON'))
       }
     })
   })
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: VercelRequest, res: ApiResponse) {
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' })
+    return sendGenericError(res, 405, 'Method not allowed')
+  }
+
+  const ip = getClientIp(req)
+  const limit = checkRateLimit(`pub:track:${ip}`, RATE_LIMITS.publicWrite.maxAttempts, RATE_LIMITS.publicWrite.windowMs)
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec))
+    return res.status(429).json({ error: 'Too many requests.' })
   }
 
   try {
@@ -45,8 +59,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (type === 'visitor') {
       const visitor = payload.data as Record<string, unknown> | undefined
-      if (!visitor?.deviceId) {
-        return res.status(400).json({ error: 'deviceId is required' })
+      if (!visitor || !isStrictString(visitor.deviceId, 4, 64)) {
+        return sendGenericError(res, 400, 'Invalid visitor payload.')
       }
       const isNewSession = Boolean(payload.isNewSession)
 
@@ -54,19 +68,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         { deviceId: visitor.deviceId },
         {
           $set: {
-            lastSeen: visitor.lastSeen,
-            lastPage: visitor.lastPage,
-            deviceType: visitor.deviceType,
-            browser: visitor.browser,
-            os: visitor.os,
-            screen: visitor.screen,
-            language: visitor.language,
-            timezone: visitor.timezone,
-            referrer: visitor.referrer,
+            lastSeen: String(visitor.lastSeen || new Date().toISOString()).slice(0, 40),
+            lastPage: String(visitor.lastPage || '/').slice(0, 200),
+            deviceType: ['Desktop', 'Mobile', 'Tablet'].includes(String(visitor.deviceType))
+              ? visitor.deviceType
+              : 'Desktop',
+            browser: String(visitor.browser || 'Other').slice(0, 40),
+            os: String(visitor.os || 'Other').slice(0, 40),
+            screen: String(visitor.screen || '').slice(0, 30),
+            language: String(visitor.language || '').slice(0, 20),
+            timezone: String(visitor.timezone || '').slice(0, 60),
+            referrer: String(visitor.referrer || 'Direct').slice(0, 120),
           },
           $setOnInsert: {
             deviceId: visitor.deviceId,
-            firstSeen: visitor.firstSeen,
+            firstSeen: String(visitor.firstSeen || new Date().toISOString()).slice(0, 40),
             totalDurationSec: 0,
             totalClicks: 0,
           },
@@ -81,8 +97,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (type === 'pageView') {
       const pv = payload.data as Record<string, unknown> | undefined
-      if (!pv?.id || !pv?.deviceId) {
-        return res.status(400).json({ error: 'Invalid pageView payload' })
+      if (!pv || !isStrictString(pv.id, 4, 64) || !isStrictString(pv.deviceId, 4, 64) || !isStrictString(pv.path, 1, 200)) {
+        return sendGenericError(res, 400, 'Invalid page view payload.')
       }
       await db.collection('pageViews').updateOne(
         { id: pv.id },
@@ -93,14 +109,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (type === 'pageDuration') {
-      const pvId = String(payload.id || '')
-      const deviceId = String(payload.deviceId || '')
-      const durationSec = Number(payload.durationSec || 0)
-      const deltaSec = Number(payload.deltaSec || 0)
-      const leftAt = String(payload.leftAt || new Date().toISOString())
+      const pvId = payload.id
+      const deviceId = payload.deviceId
+      const durationSec = Number(payload.durationSec)
+      const deltaSec = Number(payload.deltaSec)
+      const leftAt = String(payload.leftAt || new Date().toISOString()).slice(0, 40)
 
-      if (!pvId || !deviceId) {
-        return res.status(400).json({ error: 'id and deviceId required' })
+      if (
+        !isStrictString(pvId, 4, 64) ||
+        !isStrictString(deviceId, 4, 64) ||
+        !Number.isFinite(durationSec) ||
+        durationSec < 0 ||
+        durationSec > 86400 ||
+        !Number.isFinite(deltaSec) ||
+        deltaSec < 0 ||
+        deltaSec > 86400
+      ) {
+        return sendGenericError(res, 400, 'Invalid duration payload.')
       }
 
       await db.collection('pageViews').updateOne(
@@ -119,8 +144,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (type === 'click') {
       const clk = payload.data as Record<string, unknown> | undefined
-      if (!clk?.id || !clk?.deviceId) {
-        return res.status(400).json({ error: 'Invalid click payload' })
+      if (!clk || !isStrictString(clk.id, 4, 64) || !isStrictString(clk.deviceId, 4, 64) || !isStrictString(clk.label, 1, 100)) {
+        return sendGenericError(res, 400, 'Invalid click payload.')
       }
       await db.collection('clicks').updateOne(
         { id: clk.id },
@@ -129,14 +154,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       )
       await db.collection('visitors').updateOne(
         { deviceId: clk.deviceId },
-        { $inc: { totalClicks: 1 }, $set: { lastSeen: clk.timestamp } }
+        { $inc: { totalClicks: 1 }, $set: { lastSeen: String(clk.timestamp || new Date().toISOString()).slice(0, 40) } }
       )
       return res.status(200).json({ ok: true })
     }
 
-    return res.status(400).json({ error: 'Unknown event type' })
+    return sendGenericError(res, 400, 'Unknown event type.')
   } catch (err) {
-    console.error('Analytics track error:', err)
-    return res.status(500).json({ error: 'Database unavailable' })
+    return sendGenericError(res, 500, 'Unable to record event right now.', err)
   }
 }

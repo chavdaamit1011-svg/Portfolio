@@ -1,18 +1,27 @@
-import type { IncomingMessage, ServerResponse } from 'http'
+import type { IncomingMessage } from 'http'
 import { getAnalyticsDb } from '../_lib/mongodb'
+import {
+  type ApiResponse,
+  RATE_LIMITS,
+  getClientIp,
+  checkRateLimit,
+  sendGenericError,
+} from '../_lib/security'
 
 interface VercelRequest extends IncomingMessage {
   method?: string
 }
 
-interface VercelResponse extends ServerResponse {
-  status: (code: number) => VercelResponse
-  json: (body: unknown) => void
-}
-
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: VercelRequest, res: ApiResponse) {
   if (req.method !== 'DELETE' && req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' })
+    return sendGenericError(res, 405, 'Method not allowed')
+  }
+
+  const ip = getClientIp(req)
+  const limit = checkRateLimit(`admin:clear:${ip}`, Math.max(10, Math.floor(RATE_LIMITS.admin.maxAttempts / 6)), RATE_LIMITS.admin.windowMs)
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec))
+    return res.status(429).json({ error: 'Too many requests. Please try again shortly.' })
   }
 
   try {
@@ -24,7 +33,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ])
     return res.status(200).json({ ok: true })
   } catch (err) {
-    console.error('Analytics clear error:', err)
-    return res.status(500).json({ error: 'Database unavailable' })
+    return sendGenericError(res, 500, 'Unable to clear analytics right now.', err)
   }
 }

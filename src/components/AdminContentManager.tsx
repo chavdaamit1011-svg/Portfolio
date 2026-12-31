@@ -25,6 +25,7 @@ import {
   makeContentId,
   fileToDataUrl,
 } from '../utils/portfolioContent'
+import { validateImageFile } from '../utils/fileValidation'
 import MotionButton from './MotionButton'
 
 interface AdminContentManagerProps {
@@ -38,21 +39,29 @@ function ImageLogoPicker({
   label,
   value,
   onChange,
+  onError,
 }: {
   label: string
   value: string
   onChange: (val: string) => void
+  onError?: (msg: string) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    const check = await validateImageFile(file)
+    if (!check.valid) {
+      onError?.(check.error || 'Invalid image file')
+      e.target.value = ''
+      return
+    }
     try {
       const dataUrl = await fileToDataUrl(file)
       onChange(dataUrl)
     } catch {
-      // ignore
+      onError?.('Failed to read image file')
     }
     e.target.value = ''
   }
@@ -110,7 +119,7 @@ function ImageLogoPicker({
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp,image/gif"
           onChange={handleFile}
           className="d-none"
         />
@@ -423,6 +432,7 @@ export default function AdminContentManager({
                         label="Project Thumbnail / Logo"
                         value={projForm.imgUrl}
                         onChange={(val) => setProjForm({ ...projForm, imgUrl: val })}
+                        onError={onToast}
                       />
                     </div>
                     <div className="col-12">
@@ -690,6 +700,7 @@ export default function AdminContentManager({
                         label="Certificate Image / Issuer Logo"
                         value={certForm.imageUrl}
                         onChange={(val) => setCertForm({ ...certForm, imageUrl: val })}
+                        onError={onToast}
                       />
                     </div>
                     <div className="col-12">
@@ -814,6 +825,7 @@ export default function AdminContentManager({
                         label="Company Logo"
                         value={expForm.companyLogoUrl}
                         onChange={(val) => setExpForm({ ...expForm, companyLogoUrl: val })}
+                        onError={onToast}
                       />
                     </div>
                     <div className="col-12">
@@ -958,6 +970,7 @@ export default function AdminContentManager({
                         label="Institution Logo"
                         value={eduForm.logoUrl}
                         onChange={(val) => setEduForm({ ...eduForm, logoUrl: val })}
+                        onError={onToast}
                       />
                     </div>
                     <div className="col-12">

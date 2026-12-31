@@ -1,15 +1,24 @@
-import type { IncomingMessage, ServerResponse } from 'http'
+import type { IncomingMessage } from 'http'
 import { getAnalyticsDb } from './_lib/mongodb'
+import {
+  type ApiResponse,
+  RATE_LIMITS,
+  getClientIp,
+  checkRateLimit,
+  isSafeHttpUrl,
+  isSafeDataUrl,
+  isStrictString,
+  sendGenericError,
+} from './_lib/security'
 
 interface VercelRequest extends IncomingMessage {
   method?: string
   body?: unknown
 }
 
-interface VercelResponse extends ServerResponse {
-  status: (code: number) => VercelResponse
-  json: (body: unknown) => void
-}
+const MAX_BODY_BYTES = 8 * 1024 * 1024 // 8 MB max (base64 PDF/image payloads)
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024
+const MAX_PDF_BYTES = 5 * 1024 * 1024
 
 async function parseBody(req: VercelRequest): Promise<Record<string, unknown>> {
   if (req.body && typeof req.body === 'object') {
@@ -18,16 +27,20 @@ async function parseBody(req: VercelRequest): Promise<Record<string, unknown>> {
   if (typeof req.body === 'string') {
     return JSON.parse(req.body) as Record<string, unknown>
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let raw = ''
     req.on('data', (chunk) => {
       raw += chunk
+      if (raw.length > MAX_BODY_BYTES) {
+        req.destroy()
+        reject(new Error('Payload too large'))
+      }
     })
     req.on('end', () => {
       try {
         resolve(raw ? (JSON.parse(raw) as Record<string, unknown>) : {})
       } catch {
-        resolve({})
+        reject(new Error('Invalid JSON'))
       }
     })
   })
@@ -35,7 +48,57 @@ async function parseBody(req: VercelRequest): Promise<Record<string, unknown>> {
 
 const ALLOWED_SECTIONS = ['projects', 'skills', 'certificates', 'experience', 'education', 'resume'] as const
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+function validateMediaField(val: unknown, kinds: Array<'pdf' | 'image'>, maxBytes: number): boolean {
+  if (!val || (typeof val === 'string' && !val.trim())) return true
+  if (typeof val !== 'string') return false
+  if (val.startsWith('data:')) {
+    return isSafeDataUrl(val, kinds, maxBytes)
+  }
+  return isSafeHttpUrl(val)
+}
+
+function validateSectionItems(section: string, items: unknown[]): boolean {
+  if (items.length > 200) return false
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') return false
+    const item = raw as Record<string, unknown>
+
+    if (section === 'resume') {
+      if (!isStrictString(item.fileName, 1, 140)) return false
+      if (!validateMediaField(item.fileUrl, ['pdf'], MAX_PDF_BYTES)) return false
+    } else if (section === 'projects') {
+      if (!isStrictString(item.title, 1, 120)) return false
+      if (!validateMediaField(item.imgUrl, ['image'], MAX_IMAGE_BYTES)) return false
+      if (!isSafeHttpUrl(item.liveUrl) || !isSafeHttpUrl(item.githubUrl)) return false
+    } else if (section === 'certificates') {
+      if (!isStrictString(item.title, 1, 160)) return false
+      if (!validateMediaField(item.imageUrl, ['image'], MAX_IMAGE_BYTES)) return false
+      if (!isSafeHttpUrl(item.credentialUrl)) return false
+    } else if (section === 'experience') {
+      if (!isStrictString(item.role, 1, 140) || !isStrictString(item.company, 1, 140)) return false
+      if (!validateMediaField(item.companyLogoUrl, ['image'], MAX_IMAGE_BYTES)) return false
+    } else if (section === 'education') {
+      if (!isStrictString(item.degree, 1, 160) || !isStrictString(item.institution, 1, 160)) return false
+      if (!validateMediaField(item.logoUrl, ['image'], MAX_IMAGE_BYTES)) return false
+    } else if (section === 'skills') {
+      if (!isStrictString(item.name, 1, 80)) return false
+    }
+  }
+  return true
+}
+
+export default async function handler(req: VercelRequest, res: ApiResponse) {
+  const ip = getClientIp(req)
+  const limit = checkRateLimit(
+    `admin:content:${ip}`,
+    RATE_LIMITS.admin.maxAttempts,
+    RATE_LIMITS.admin.windowMs
+  )
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec))
+    return res.status(429).json({ error: 'Too many requests. Please try again shortly.' })
+  }
+
   try {
     const db = await getAnalyticsDb()
     const col = db.collection('portfolio_content')
@@ -55,20 +118,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const body = await parseBody(req)
       const section = String(body.section || '')
       if (!ALLOWED_SECTIONS.includes(section as (typeof ALLOWED_SECTIONS)[number])) {
-        return res.status(400).json({ error: 'Invalid section' })
+        return sendGenericError(res, 400, 'Invalid content section.')
       }
-      const items = Array.isArray(body.items) ? body.items : []
+      if (!Array.isArray(body.items) || !validateSectionItems(section, body.items)) {
+        return sendGenericError(res, 400, 'Invalid content payload or unsafe file format.')
+      }
+
       await col.updateOne(
         { section },
-        { $set: { section, items, updatedAt: new Date().toISOString() } },
+        { $set: { section, items: body.items, updatedAt: new Date().toISOString() } },
         { upsert: true }
       )
       return res.status(200).json({ ok: true })
     }
 
-    return res.status(405).json({ error: 'Method not allowed' })
+    return sendGenericError(res, 405, 'Method not allowed')
   } catch (err) {
-    console.error('Content API error:', err)
-    return res.status(500).json({ error: 'Database unavailable' })
+    return sendGenericError(res, 500, 'Unable to process request right now.', err)
   }
 }

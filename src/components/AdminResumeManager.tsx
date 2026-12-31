@@ -8,6 +8,7 @@ import {
   type ManagedResume,
 } from '../utils/resumeStore'
 import { fileToDataUrl } from '../utils/portfolioContent'
+import { validatePdfFile } from '../utils/fileValidation'
 import MotionButton from './MotionButton'
 
 interface AdminResumeManagerProps {
@@ -23,8 +24,9 @@ export default function AdminResumeManager({ onToast }: AdminResumeManagerProps)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (file.type !== 'application/pdf') {
-      onToast('Please upload a PDF file')
+    const check = await validatePdfFile(file)
+    if (!check.valid) {
+      onToast(check.error || 'Invalid PDF file')
       e.target.value = ''
       return
     }

@@ -10,6 +10,7 @@ import {
   Tablet,
   Clock,
   Eye,
+  EyeOff,
   ArrowLeft,
   Download,
   Trash2,
@@ -53,6 +54,7 @@ import ActivityTrendChart from './ActivityTrendChart'
 import VisitorJourneyModal from './VisitorJourneyModal'
 import AdminContentManager from './AdminContentManager'
 import AdminResumeManager from './AdminResumeManager'
+import AdminSecurityManager from './AdminSecurityManager'
 import LiquidBubbles from './LiquidBubbles'
 import {
   getContentStore,
@@ -64,7 +66,7 @@ import {
 import logoAmit from '../assets/logoAmit.png'
 import '../styles/admin.css'
 
-type AdminTab = 'analytics' | ContentSectionKey | 'resume'
+type AdminTab = 'analytics' | ContentSectionKey | 'resume' | 'security'
 
 const ADMIN_TABS: {
   id: AdminTab
@@ -114,6 +116,12 @@ const ADMIN_TABS: {
     subtitle: 'Upload or link the PDF downloaded across your portfolio',
     icon: FileText,
   },
+  {
+    id: 'security',
+    label: 'Security',
+    subtitle: 'Monitor login attempts, wrong PINs & manage blocked IPs',
+    icon: ShieldCheck,
+  },
 ]
 
 const AUTH_SESSION_KEY = 'portfolio_admin_unlocked'
@@ -132,10 +140,14 @@ export default function AdminPanel() {
   })
   const [authStep, setAuthStep] = useState<'pin' | 'otp'>('pin')
   const [pinInput, setPinInput] = useState('')
+  const [showPin, setShowPin] = useState(false)
   const [otpInput, setOtpInput] = useState('')
+  const otpRefs = React.useRef<Array<HTMLInputElement | null>>([])
   const [maskedEmail, setMaskedEmail] = useState('cha***@gmail.com')
   const [authLoading, setAuthLoading] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
+  const [resendsLeft, setResendsLeft] = useState(2)
+  const [isBlocked, setIsBlocked] = useState(false)
   const [pinError, setPinError] = useState('')
 
   const [activeTab, setActiveTab] = useState<AdminTab>('analytics')
@@ -196,6 +208,20 @@ export default function AdminPanel() {
     setContent((prev) => ({ ...prev, [section]: items }))
   }
 
+  // Check if current IP is blocked on login screen load
+  useEffect(() => {
+    if (unlocked) return
+    fetch('/api/security/status', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d: { blocked?: boolean; reason?: string }) => {
+        if (d.blocked) {
+          setIsBlocked(true)
+          setPinError('Your IP has been blocked due to 3 wrong PIN attempts.')
+        }
+      })
+      .catch(() => {})
+  }, [unlocked])
+
   // Countdown timer for Resend OTP button
   useEffect(() => {
     if (resendCooldown <= 0) return
@@ -203,30 +229,40 @@ export default function AdminPanel() {
     return () => window.clearTimeout(timer)
   }, [resendCooldown])
 
-  const requestOtp = async (pinValue: string) => {
+  const requestOtp = async (pinValue: string, isResend = false) => {
+    if (isBlocked) return
     setAuthLoading(true)
     setPinError('')
     try {
       const res = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: pinValue }),
+        body: JSON.stringify({ pin: pinValue, isResend }),
       })
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean
+        blocked?: boolean
+        resendsLeft?: number
         maskedEmail?: string
         error?: string
       }
+      if (json.blocked || res.status === 403) {
+        setIsBlocked(true)
+        setPinError(json.error || 'Your IP has been blocked due to 3 wrong PIN attempts.')
+        return
+      }
       if (!res.ok || !json.ok) {
-        setPinError(json.error || 'Invalid PIN or email service unavailable.')
+        if (typeof json.resendsLeft === 'number') setResendsLeft(json.resendsLeft)
+        setPinError(json.error || 'Wrong PIN. Please try again.')
         return
       }
       if (json.maskedEmail) setMaskedEmail(json.maskedEmail)
+      if (typeof json.resendsLeft === 'number') setResendsLeft(json.resendsLeft)
       setAuthStep('otp')
       setOtpInput('')
       setResendCooldown(60)
     } catch {
-      setPinError('Could not reach OTP server. Run via Vercel / vercel dev to send emails.')
+      setPinError('Could not reach OTP server. Please try again.')
     } finally {
       setAuthLoading(false)
     }
@@ -442,8 +478,8 @@ export default function AdminPanel() {
           </h2>
           <p className="mb-4" style={{ color: '#475569', fontSize: '0.9rem' }}>
             {authStep === 'pin'
-              ? 'Enter your admin PIN to receive a 6-digit OTP on your registered email.'
-              : `A 6-digit verification code has been sent to ${maskedEmail}.`}
+              ? 'Enter your admin PIN to receive a 6-digit OTP on the admin email.'
+              : 'A 6-digit OTP has been sent to the admin email. Valid for 60 seconds.'}
           </p>
 
           <form onSubmit={handleUnlock} className="d-flex flex-column gap-3">
@@ -459,29 +495,48 @@ export default function AdminPanel() {
                   <label className="form-label fw-semibold small" style={{ color: '#334155' }}>
                     Admin PIN
                   </label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={pinInput}
-                    onChange={(e) => {
-                      setPinInput(e.target.value)
-                      if (pinError) setPinError('')
-                    }}
-                    placeholder="Enter 4-digit PIN"
-                    className="w-100 px-4 py-3"
-                    style={{
-                      borderRadius: 999,
-                      background: 'rgba(255, 255, 255, 0.72)',
-                      border: '1px solid rgba(255, 255, 255, 0.95)',
-                      color: '#0f172a',
-                      outline: 'none',
-                      letterSpacing: '0.2em',
-                      boxShadow:
-                        'inset 0 2px 8px rgba(148, 163, 184, 0.16), 0 4px 12px -6px rgba(15, 23, 42, 0.08)',
-                    }}
-                    autoFocus
-                  />
+                  <div className="position-relative">
+                    <input
+                      type={showPin ? 'text' : 'password'}
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={pinInput}
+                      onChange={(e) => {
+                        setPinInput(e.target.value)
+                        if (pinError) setPinError('')
+                      }}
+                      placeholder={isBlocked ? 'IP Blocked' : 'Enter 4-digit PIN'}
+                      disabled={isBlocked}
+                      className="w-100 ps-4 pe-5 py-3"
+                      style={{
+                        borderRadius: 999,
+                        background: 'rgba(255, 255, 255, 0.72)',
+                        border: '1px solid rgba(255, 255, 255, 0.95)',
+                        color: '#0f172a',
+                        outline: 'none',
+                        letterSpacing: showPin ? '0.28em' : '0.2em',
+                        boxShadow:
+                          'inset 0 2px 8px rgba(148, 163, 184, 0.16), 0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+                      }}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPin((prev) => !prev)}
+                      aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+                      title={showPin ? 'Hide PIN' : 'Show PIN'}
+                      className="border-0 bg-transparent position-absolute d-inline-flex align-items-center justify-content-center p-2"
+                      style={{
+                        right: 12,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: '#64748b',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {showPin ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
                 </motion.div>
               ) : (
                 <motion.div
@@ -491,33 +546,94 @@ export default function AdminPanel() {
                   exit={{ opacity: 0, x: -12 }}
                   transition={{ duration: 0.22 }}
                 >
-                  <label className="form-label fw-semibold small" style={{ color: '#334155' }}>
+                  <label className="form-label fw-semibold small mb-3" style={{ color: '#334155' }}>
                     6-Digit Email OTP
                   </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={otpInput}
-                    onChange={(e) => {
-                      setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))
-                      if (pinError) setPinError('')
-                    }}
-                    placeholder="000000"
-                    className="w-100 px-4 py-3 text-center fw-bold"
-                    style={{
-                      borderRadius: 999,
-                      background: 'rgba(255, 255, 255, 0.78)',
-                      border: '1px solid rgba(255, 255, 255, 0.95)',
-                      color: '#0f172a',
-                      fontSize: '1.15rem',
-                      letterSpacing: '0.45em',
-                      outline: 'none',
-                      boxShadow:
-                        'inset 0 2px 8px rgba(148, 163, 184, 0.16), 0 4px 12px -6px rgba(15, 23, 42, 0.08)',
-                    }}
-                    autoFocus
-                  />
+                  <div className="d-flex align-items-center justify-content-between gap-2 px-1 pb-1">
+                    {[0, 1, 2, 3, 4, 5].map((idx) => {
+                      const digit = otpInput[idx] || ''
+                      return (
+                        <div key={idx} className="position-relative flex-grow-1" style={{ maxWidth: 52 }}>
+                          {/* Minimal dot placeholder matching screenshot in white theme */}
+                          {!digit && (
+                            <span
+                              aria-hidden
+                              style={{
+                                position: 'absolute',
+                                top: '44%',
+                                left: '50%',
+                                transform: 'translate(-50%, -50%)',
+                                width: 8,
+                                height: 8,
+                                borderRadius: '50%',
+                                background: '#cbd5e1',
+                                pointerEvents: 'none',
+                              }}
+                            />
+                          )}
+                          <input
+                            ref={(el) => {
+                              otpRefs.current[idx] = el
+                            }}
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={1}
+                            value={digit}
+                            autoFocus={idx === 0}
+                            onChange={(e) => {
+                              const val = e.target.value.replace(/\D/g, '').slice(-1)
+                              const chars = otpInput.padEnd(6, '').split('').slice(0, 6)
+                              chars[idx] = val
+                              setOtpInput(chars.join('').replace(/\s/g, ''))
+                              if (pinError) setPinError('')
+                              if (val && idx < 5) {
+                                otpRefs.current[idx + 1]?.focus()
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Backspace' && !digit && idx > 0) {
+                                otpRefs.current[idx - 1]?.focus()
+                              }
+                            }}
+                            onPaste={(e) => {
+                              e.preventDefault()
+                              const pasted = e.clipboardData
+                                .getData('text')
+                                .replace(/\D/g, '')
+                                .slice(0, 6)
+                              if (pasted) {
+                                setOtpInput(pasted)
+                                if (pinError) setPinError('')
+                                const focusIdx = Math.min(5, pasted.length - 1)
+                                otpRefs.current[focusIdx]?.focus()
+                              }
+                            }}
+                            onFocus={(e) => {
+                              e.currentTarget.style.borderBottomColor = '#2563eb'
+                            }}
+                            onBlur={(e) => {
+                              e.currentTarget.style.borderBottomColor = digit ? '#1d4ed8' : '#cbd5e1'
+                            }}
+                            className="w-100 text-center fw-bold bg-transparent pb-2"
+                            style={{
+                              height: 46,
+                              fontSize: '1.35rem',
+                              color: '#0f172a',
+                              outline: 'none',
+                              borderTop: 'none',
+                              borderLeft: 'none',
+                              borderRight: 'none',
+                              borderBottom: `2px solid ${digit ? '#1d4ed8' : '#94a3b8'}`,
+                              borderRadius: 0,
+                              transition: 'border-color 0.2s ease',
+                              caretColor: 'transparent',
+                            }}
+                            aria-label={`OTP digit ${idx + 1}`}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -528,9 +644,11 @@ export default function AdminPanel() {
               </p>
             )}
 
-            <MotionButton type="submit" variant="primary" disabled={authLoading} className="w-100 py-3">
+            <MotionButton type="submit" variant="primary" disabled={authLoading || isBlocked} className="w-100 py-3">
               <Unlock size={17} />
-              {authLoading
+              {isBlocked
+                ? 'IP Blocked'
+                : authLoading
                 ? authStep === 'pin'
                   ? 'Sending OTP...'
                   : 'Verifying OTP...'
@@ -555,15 +673,19 @@ export default function AdminPanel() {
                 </button>
                 <button
                   type="button"
-                  disabled={resendCooldown > 0 || authLoading}
-                  onClick={() => void requestOtp(pinInput.trim())}
+                  disabled={resendCooldown > 0 || authLoading || resendsLeft <= 0}
+                  onClick={() => void requestOtp(pinInput.trim(), true)}
                   className="border-0 bg-transparent small fw-semibold"
                   style={{
-                    color: resendCooldown > 0 ? '#94a3b8' : '#2563eb',
-                    cursor: resendCooldown > 0 ? 'default' : 'pointer',
+                    color: resendCooldown > 0 || resendsLeft <= 0 ? '#94a3b8' : '#2563eb',
+                    cursor: resendCooldown > 0 || resendsLeft <= 0 ? 'default' : 'pointer',
                   }}
                 >
-                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                  {resendsLeft <= 0
+                    ? 'No resends left'
+                    : resendCooldown > 0
+                    ? `Resend in ${resendCooldown}s (${resendsLeft} left)`
+                    : `Resend OTP (${resendsLeft} left)`}
                 </button>
               </div>
             )}
@@ -1212,6 +1334,8 @@ export default function AdminPanel() {
               </motion.div>
             ) : activeTab === 'resume' ? (
               <AdminResumeManager key="resume" onToast={showToast} />
+            ) : activeTab === 'security' ? (
+              <AdminSecurityManager key="security" onToast={showToast} />
             ) : (
               <AdminContentManager
                 key={activeTab}
