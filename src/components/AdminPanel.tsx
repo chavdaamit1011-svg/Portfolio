@@ -116,7 +116,6 @@ const ADMIN_TABS: {
   },
 ]
 
-const ADMIN_PIN = 'admin123'
 const AUTH_SESSION_KEY = 'portfolio_admin_unlocked'
 const BAR_COLORS = ['#3b82f6', '#6366f1', '#0ea5e9', '#8b5cf6', '#14b8a6', '#f59e0b']
 
@@ -131,7 +130,12 @@ export default function AdminPanel() {
     if (typeof window === 'undefined') return false
     return sessionStorage.getItem(AUTH_SESSION_KEY) === '1'
   })
+  const [authStep, setAuthStep] = useState<'pin' | 'otp'>('pin')
   const [pinInput, setPinInput] = useState('')
+  const [otpInput, setOtpInput] = useState('')
+  const [maskedEmail, setMaskedEmail] = useState('cha***@gmail.com')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [pinError, setPinError] = useState('')
 
   const [activeTab, setActiveTab] = useState<AdminTab>('analytics')
@@ -192,14 +196,82 @@ export default function AdminPanel() {
     setContent((prev) => ({ ...prev, [section]: items }))
   }
 
-  const handleUnlock = (e: React.FormEvent) => {
+  // Countdown timer for Resend OTP button
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setTimeout(() => setResendCooldown((c) => c - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [resendCooldown])
+
+  const requestOtp = async (pinValue: string) => {
+    setAuthLoading(true)
+    setPinError('')
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: pinValue }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        maskedEmail?: string
+        error?: string
+      }
+      if (!res.ok || !json.ok) {
+        setPinError(json.error || 'Invalid PIN or email service unavailable.')
+        return
+      }
+      if (json.maskedEmail) setMaskedEmail(json.maskedEmail)
+      setAuthStep('otp')
+      setOtpInput('')
+      setResendCooldown(60)
+    } catch {
+      setPinError('Could not reach OTP server. Run via Vercel / vercel dev to send emails.')
+    } finally {
+      setAuthLoading(false)
+    }
+  }
+
+  const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (pinInput.trim() === ADMIN_PIN) {
+    if (authStep === 'pin') {
+      if (!pinInput.trim()) {
+        setPinError('Please enter your admin PIN.')
+        return
+      }
+      await requestOtp(pinInput.trim())
+      return
+    }
+
+    // Step 2: Verify 6-digit OTP
+    const code = otpInput.trim()
+    if (code.length !== 6) {
+      setPinError('Please enter the 6-digit OTP sent to your email.')
+      return
+    }
+
+    setAuthLoading(true)
+    setPinError('')
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ otp: code }),
+      })
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!res.ok || !json.ok) {
+        setPinError(json.error || 'Invalid or expired OTP.')
+        return
+      }
       sessionStorage.setItem(AUTH_SESSION_KEY, '1')
       setUnlocked(true)
-      setPinError('')
-    } else {
-      setPinError('Incorrect PIN. Use admin123 for demo access.')
+      setPinInput('')
+      setOtpInput('')
+      setAuthStep('pin')
+    } catch {
+      setPinError('Verification server unreachable. Please try again.')
+    } finally {
+      setAuthLoading(false)
     }
   }
 
@@ -366,47 +438,135 @@ export default function AdminPanel() {
           </div>
 
           <h2 className="fw-bold mb-1" style={{ fontSize: '1.55rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
-            Welcome Back
+            {authStep === 'pin' ? 'Welcome Back' : 'Verify Email OTP'}
           </h2>
           <p className="mb-4" style={{ color: '#475569', fontSize: '0.9rem' }}>
-            Enter your access PIN to open your portfolio analytics &amp; content studio.
+            {authStep === 'pin'
+              ? 'Enter your admin PIN to receive a 6-digit OTP on your registered email.'
+              : `A 6-digit verification code has been sent to ${maskedEmail}.`}
           </p>
 
           <form onSubmit={handleUnlock} className="d-flex flex-column gap-3">
-            <div>
-              <label className="form-label fw-semibold small" style={{ color: '#334155' }}>
-                Access PIN
-              </label>
-              <input
-                type="password"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value)
-                  if (pinError) setPinError('')
-                }}
-                placeholder="Enter PIN (admin123)"
-                className="w-100 px-4 py-3"
-                style={{
-                  borderRadius: 999,
-                  background: 'rgba(255, 255, 255, 0.72)',
-                  border: '1px solid rgba(255, 255, 255, 0.95)',
-                  color: '#0f172a',
-                  outline: 'none',
-                  boxShadow:
-                    'inset 0 2px 8px rgba(148, 163, 184, 0.16), 0 4px 12px -6px rgba(15, 23, 42, 0.08)',
-                }}
-                autoFocus
-              />
-              {pinError && (
-                <p className="mt-2 mb-0 small fw-medium" style={{ color: '#dc2626' }}>
-                  {pinError}
-                </p>
+            <AnimatePresence mode="wait">
+              {authStep === 'pin' ? (
+                <motion.div
+                  key="step-pin"
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 12 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  <label className="form-label fw-semibold small" style={{ color: '#334155' }}>
+                    Admin PIN
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={pinInput}
+                    onChange={(e) => {
+                      setPinInput(e.target.value)
+                      if (pinError) setPinError('')
+                    }}
+                    placeholder="Enter 4-digit PIN"
+                    className="w-100 px-4 py-3"
+                    style={{
+                      borderRadius: 999,
+                      background: 'rgba(255, 255, 255, 0.72)',
+                      border: '1px solid rgba(255, 255, 255, 0.95)',
+                      color: '#0f172a',
+                      outline: 'none',
+                      letterSpacing: '0.2em',
+                      boxShadow:
+                        'inset 0 2px 8px rgba(148, 163, 184, 0.16), 0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+                    }}
+                    autoFocus
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="step-otp"
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  <label className="form-label fw-semibold small" style={{ color: '#334155' }}>
+                    6-Digit Email OTP
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpInput}
+                    onChange={(e) => {
+                      setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      if (pinError) setPinError('')
+                    }}
+                    placeholder="000000"
+                    className="w-100 px-4 py-3 text-center fw-bold"
+                    style={{
+                      borderRadius: 999,
+                      background: 'rgba(255, 255, 255, 0.78)',
+                      border: '1px solid rgba(255, 255, 255, 0.95)',
+                      color: '#0f172a',
+                      fontSize: '1.15rem',
+                      letterSpacing: '0.45em',
+                      outline: 'none',
+                      boxShadow:
+                        'inset 0 2px 8px rgba(148, 163, 184, 0.16), 0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+                    }}
+                    autoFocus
+                  />
+                </motion.div>
               )}
-            </div>
+            </AnimatePresence>
 
-            <MotionButton type="submit" variant="primary" className="w-100 py-3">
-              <Unlock size={17} /> Unlock Dashboard
+            {pinError && (
+              <p className="mb-0 small fw-medium" style={{ color: '#dc2626' }}>
+                {pinError}
+              </p>
+            )}
+
+            <MotionButton type="submit" variant="primary" disabled={authLoading} className="w-100 py-3">
+              <Unlock size={17} />
+              {authLoading
+                ? authStep === 'pin'
+                  ? 'Sending OTP...'
+                  : 'Verifying OTP...'
+                : authStep === 'pin'
+                ? 'Verify PIN & Send OTP'
+                : 'Verify OTP & Unlock'}
             </MotionButton>
+
+            {authStep === 'otp' && (
+              <div className="d-flex align-items-center justify-content-between px-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthStep('pin')
+                    setOtpInput('')
+                    setPinError('')
+                  }}
+                  className="border-0 bg-transparent small fw-semibold"
+                  style={{ color: '#64748b', cursor: 'pointer' }}
+                >
+                  ← Change PIN
+                </button>
+                <button
+                  type="button"
+                  disabled={resendCooldown > 0 || authLoading}
+                  onClick={() => void requestOtp(pinInput.trim())}
+                  className="border-0 bg-transparent small fw-semibold"
+                  style={{
+                    color: resendCooldown > 0 ? '#94a3b8' : '#2563eb',
+                    cursor: resendCooldown > 0 ? 'default' : 'pointer',
+                  }}
+                >
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                </button>
+              </div>
+            )}
           </form>
 
           <div
@@ -414,7 +574,7 @@ export default function AdminPanel() {
             style={{ borderTop: '1px solid rgba(148,163,184,0.2)' }}
           >
             <span className="small" style={{ color: '#64748b' }}>
-              PIN: <strong style={{ color: '#1e293b' }}>admin123</strong>
+              2-Step Email OTP Security
             </span>
             <a
               href={
