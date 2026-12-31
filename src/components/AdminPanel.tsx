@@ -29,6 +29,7 @@ import {
   Briefcase,
   GraduationCap,
   FileText,
+  Mail,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -55,6 +56,7 @@ import VisitorJourneyModal from './VisitorJourneyModal'
 import AdminContentManager from './AdminContentManager'
 import AdminResumeManager from './AdminResumeManager'
 import AdminSecurityManager from './AdminSecurityManager'
+import AdminContactLeads from './AdminContactLeads'
 import LiquidBubbles from './LiquidBubbles'
 import {
   getContentStore,
@@ -66,7 +68,7 @@ import {
 import logoAmit from '../assets/logoAmit.png'
 import '../styles/admin.css'
 
-type AdminTab = 'analytics' | ContentSectionKey | 'resume' | 'security'
+type AdminTab = 'analytics' | 'leads' | ContentSectionKey | 'resume' | 'security'
 
 const ADMIN_TABS: {
   id: AdminTab
@@ -79,6 +81,12 @@ const ADMIN_TABS: {
     label: 'Analytics',
     subtitle: 'Click any visitor row to view their full page-to-page journey & button clicks',
     icon: BarChart3,
+  },
+  {
+    id: 'leads',
+    label: 'Contact Leads',
+    subtitle: 'View and reply to messages submitted through your portfolio contact form',
+    icon: Mail,
   },
   {
     id: 'projects',
@@ -828,11 +836,26 @@ export default function AdminPanel() {
             })}
           </nav>
 
-          {/* Logout Button */}
+          {/* Bottom Sidebar Actions */}
           <div
-            className="mt-auto pt-3 d-none d-lg-block"
+            className="mt-auto pt-3 d-none d-lg-flex flex-column gap-2"
             style={{ borderTop: '1px solid rgba(148,163,184,0.16)' }}
           >
+            <a
+              href={
+                typeof window !== 'undefined' &&
+                window.location.hostname.toLowerCase().startsWith('admin.')
+                  ? 'https://chavdaamit.in'
+                  : '/'
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-decoration-none"
+            >
+              <MotionButton className="w-100 justify-content-center">
+                <Globe size={16} /> View Portfolio
+              </MotionButton>
+            </a>
             <MotionButton
               variant="danger"
               className="w-100 justify-content-center"
@@ -1332,6 +1355,8 @@ export default function AdminPanel() {
               </div>
             </div>
               </motion.div>
+            ) : activeTab === 'leads' ? (
+              <AdminContactLeads key="leads" onToast={showToast} />
             ) : activeTab === 'resume' ? (
               <AdminResumeManager key="resume" onToast={showToast} />
             ) : activeTab === 'security' ? (

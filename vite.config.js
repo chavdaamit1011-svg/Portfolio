@@ -43,6 +43,7 @@ function createLocalApiPlugin() {
       const blockedMem = new Map()
       const pinFailMem = new Map()
       const attemptsMem = []
+      const contactLeadsMem = []
       const rateMem = new Map()
 
       const getDb = async () => {
@@ -426,6 +427,119 @@ function createLocalApiPlugin() {
               return sendJson(res, 200, { ok: true })
             } catch {
               return sendJson(res, 503, { error: 'MongoDB unavailable' })
+            }
+          }
+
+          // Contact Leads (GET list, POST submit + email notification, PATCH status, DELETE)
+          if (url === '/api/contact') {
+            if (req.method === 'GET') {
+              try {
+                const db = await getDb()
+                const leads = await db.collection('contact_leads').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(200).toArray()
+                return sendJson(res, 200, { leads })
+              } catch {
+                return sendJson(res, 200, { leads: [...contactLeadsMem] })
+              }
+            }
+            if (req.method === 'POST') {
+              const burst = checkBurst(`contact:${ip}`, 5, 10 * 60 * 1000)
+              if (!burst.allowed) {
+                res.setHeader('Retry-After', String(burst.retryAfter))
+                return sendJson(res, 429, { error: `Too many messages sent. Wait ${burst.retryAfter}s.` })
+              }
+              const body = await readBody(req)
+              const name = String(body.name || '').trim()
+              const email = String(body.email || '').trim().toLowerCase()
+              const message = String(body.message || '').trim()
+              const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
+              if (name.length < 2 || name.length > 100) return sendJson(res, 400, { error: 'Please enter a valid name (2-100 characters).' })
+              if (!emailRegex.test(email) || email.length > 120) return sendJson(res, 400, { error: 'Please enter a valid email address.' })
+              if (message.length < 5 || message.length > 2000) return sendJson(res, 400, { error: 'Please enter a message between 5 and 2000 characters.' })
+
+              const lead = {
+                id: `lead_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+                name,
+                email,
+                message,
+                status: 'new',
+                ip,
+                ...ua,
+                createdAt: new Date().toISOString(),
+              }
+              contactLeadsMem.unshift(lead)
+              if (contactLeadsMem.length > 200) contactLeadsMem.length = 200
+              try {
+                const db = await getDb()
+                await db.collection('contact_leads').insertOne({ ...lead })
+              } catch {
+                // memory fallback
+              }
+
+              let emailNotified = false
+              const targetEmail = ADMIN_EMAIL || EMAIL_USER
+              if (EMAIL_USER && EMAIL_PASS && targetEmail) {
+                try {
+                  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+                  const transporter = nodemailer.createTransport({
+                    service: 'gmail',
+                    auth: { user: EMAIL_USER, pass: EMAIL_PASS },
+                  })
+                  await transporter.sendMail({
+                    from: `"Portfolio Contact" <${EMAIL_USER}>`,
+                    to: targetEmail,
+                    replyTo: email,
+                    subject: `New Contact Lead from ${name}`,
+                    html: `
+                      <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; border-radius: 16px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <h2 style="margin: 0 0 12px; color: #0f172a; font-size: 20px;">New Portfolio Contact Lead</h2>
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 14px;">
+                          <p style="margin: 0 0 8px; color: #334155; font-size: 14px;"><strong>Name:</strong> ${esc(name)}</p>
+                          <p style="margin: 0 0 8px; color: #334155; font-size: 14px;"><strong>Email:</strong> <a href="mailto:${esc(email)}" style="color: #2563eb;">${esc(email)}</a></p>
+                          <p style="margin: 12px 0 4px; color: #334155; font-size: 14px;"><strong>Message:</strong></p>
+                          <p style="margin: 0; color: #0f172a; font-size: 14px; white-space: pre-wrap; line-height: 1.55;">${esc(message)}</p>
+                        </div>
+                        <p style="margin: 0; color: #64748b; font-size: 12px;">
+                          Device: ${esc(ua.os)} • ${esc(ua.browser)} (${esc(ua.deviceType)}) | IP: ${esc(ip)}
+                        </p>
+                      </div>
+                    `,
+                  })
+                  emailNotified = true
+                } catch {
+                  // fail gracefully
+                }
+              }
+              return sendJson(res, 200, { ok: true, id: lead.id, emailNotified })
+            }
+            if (req.method === 'PATCH') {
+              const body = await readBody(req)
+              const id = String(body.id || '').trim()
+              const status = String(body.status || '').trim()
+              if (!id || !['new', 'read', 'replied'].includes(status)) return sendJson(res, 400, { error: 'Valid id and status required.' })
+              const memIdx = contactLeadsMem.findIndex((l) => l.id === id)
+              if (memIdx !== -1) contactLeadsMem[memIdx].status = status
+              try {
+                const db = await getDb()
+                await db.collection('contact_leads').updateOne({ id }, { $set: { status, updatedAt: new Date().toISOString() } })
+              } catch {
+                // ignore
+              }
+              return sendJson(res, 200, { ok: true, id, status })
+            }
+            if (req.method === 'DELETE') {
+              const body = await readBody(req)
+              const parsed = new URL(req.url || '/api/contact', 'http://localhost')
+              const id = String(body.id || '').trim() || parsed.searchParams.get('id') || ''
+              if (!id) return sendJson(res, 400, { error: 'Valid lead id required.' })
+              const memIdx = contactLeadsMem.findIndex((l) => l.id === id)
+              if (memIdx !== -1) contactLeadsMem.splice(memIdx, 1)
+              try {
+                const db = await getDb()
+                await db.collection('contact_leads').deleteOne({ id })
+              } catch {
+                // ignore
+              }
+              return sendJson(res, 200, { ok: true, id })
             }
           }
 

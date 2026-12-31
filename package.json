@@ -15,6 +15,7 @@
     "@splinetool/runtime": "^1.12.98",
     "framer-motion": "^15.0.4",
     "gsap": "^3.15.0",
+    "lottie-web": "^5.13.0",
     "lucide-react": "^1.97.0",
     "mongodb": "^8.0.0",
     "nodemailer": "^11.4.1",

@@ -59,9 +59,13 @@ function checkIsLocalHost(): boolean {
   return host === 'localhost' || host === '127.0.0.1'
 }
 
+const KNOWN_ROUTES = new Set(['/', '/about', '/profile', '/services', '/projects', '/contact'])
+
 function AppContent({ theme, toggleTheme }: { theme: ThemeMode; toggleTheme: () => void }) {
   const location = useLocation()
-  const isHomePage = location.pathname === '/'
+  const normalizedPath = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : location.pathname
+  const isHomePage = normalizedPath === '/'
+  const isNotFoundPage = !KNOWN_ROUTES.has(normalizedPath)
   const isAdminSubdomain = checkIsAdminHost()
   const isLocalAdminRoute = checkIsLocalHost() && location.pathname.startsWith('/admin')
   const isAdminPage = isAdminSubdomain || isLocalAdminRoute
@@ -88,8 +92,8 @@ function AppContent({ theme, toggleTheme }: { theme: ThemeMode; toggleTheme: () 
   return (
     <div className="min-vh-100 position-relative overflow-hidden">
       <ScrollToTop />
-      <Navbar theme={theme} toggleTheme={toggleTheme} />
-      <main style={{ paddingTop: isHomePage ? '0px' : '65px' }}>
+      {!isNotFoundPage && <Navbar theme={theme} toggleTheme={toggleTheme} />}
+      <main style={{ paddingTop: isHomePage || isNotFoundPage ? '0px' : '65px' }}>
         <AnimatePresence mode="wait">
           <motion.div
             key={location.pathname}

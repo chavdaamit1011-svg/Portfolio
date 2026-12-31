@@ -1,14 +1,46 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import lottie from 'lottie-web'
 import SEO from './SEO'
 import ScrollReveal from './ScrollReveal'
 import BorderGlow from './BorderGlow'
+import successAnimation from '../assets/success-animation.json'
+
+function SuccessLottie() {
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const anim = lottie.loadAnimation({
+      container: el,
+      renderer: 'svg',
+      loop: false,
+      autoplay: true,
+      animationData: successAnimation,
+    })
+    return () => {
+      anim.destroy()
+    }
+  }, [])
+
+  return (
+    <div
+      ref={containerRef}
+      style={{ width: 120, height: 120 }}
+      className="mb-1"
+      aria-label="Success animation"
+    />
+  )
+}
 
 export default function Contact() {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' })
+  const [sending, setSending] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg('')
 
@@ -33,11 +65,33 @@ export default function Contact() {
       return
     }
 
-    setSubmitted(true)
-    setTimeout(() => {
-      setSubmitted(false)
+    setSending(true)
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          message: trimmedMessage,
+        }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Could not send your message. Please try again.')
+        return
+      }
+
+      setSubmitted(true)
       setFormData({ name: '', email: '', message: '' })
-    }, 4000)
+      setTimeout(() => {
+        setSubmitted(false)
+      }, 3800)
+    } catch {
+      setErrorMsg('Network error. Please try again or reach out via email.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -201,100 +255,149 @@ export default function Contact() {
               glowIntensity={1.2}
               colors={['#00d2ff', '#a855f7', '#38bdf8']}
             >
-              {/* Decorative Matrix Dots Pattern in Top Right Corner */}
-              <div className="position-absolute top-0 end-0 p-4 opacity-25 pointer-events-none d-none d-sm-block">
-                <svg width="60" height="60" viewBox="0 0 60 60" fill="currentColor" className="text-primary">
-                  <circle cx="6" cy="6" r="2.5" />
-                  <circle cx="24" cy="6" r="2.5" />
-                  <circle cx="42" cy="6" r="2.5" />
-                  <circle cx="6" cy="24" r="2.5" />
-                  <circle cx="24" cy="24" r="2.5" />
-                  <circle cx="42" cy="24" r="2.5" />
-                  <circle cx="6" cy="42" r="2.5" />
-                  <circle cx="24" cy="42" r="2.5" />
-                  <circle cx="42" cy="42" r="2.5" />
-                </svg>
+              {/* Form / Full-Card Animated Thank You State */}
+              <div style={{ minHeight: '286px' }} className="d-flex flex-column justify-content-center">
+                <AnimatePresence mode="wait">
+                  {submitted ? (
+                    <motion.div
+                      key="contact-thankyou"
+                      initial={{ opacity: 0, scale: 0.92, y: 12 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.96, y: -10 }}
+                      transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                      className="d-flex flex-column align-items-center justify-content-center text-center py-4 px-2 position-relative"
+                    >
+                      {/* Lottie Success Animation */}
+                      <SuccessLottie />
+
+                      <motion.h4
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, delay: 0.24 }}
+                        className="fs-3 fw-bold text-custom-heading mb-2"
+                        style={{ fontFamily: "'Outfit', 'Syne', sans-serif" }}
+                      >
+                        Thank You!
+                      </motion.h4>
+
+                      <motion.p
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, delay: 0.34 }}
+                        className="text-custom-muted mb-4"
+                        style={{ maxWidth: '340px', fontSize: '0.95rem', lineHeight: 1.55 }}
+                      >
+                        Your message has been sent successfully. I&apos;ll get back to you soon!
+                      </motion.p>
+
+                      {/* Auto-reset progress indicator */}
+                      <div
+                        className="rounded-pill overflow-hidden"
+                        style={{
+                          width: '160px',
+                          height: '4px',
+                          background: 'rgba(16, 185, 129, 0.16)',
+                        }}
+                      >
+                        <motion.div
+                          initial={{ scaleX: 1 }}
+                          animate={{ scaleX: 0 }}
+                          transition={{ duration: 3.7, ease: 'linear' }}
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            transformOrigin: 'left center',
+                            background: 'linear-gradient(90deg, #10b981, #06b6d4)',
+                          }}
+                        />
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="contact-form"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      {/* Form Header */}
+                      <div className="d-flex align-items-center gap-3 mb-3">
+                        <div className="rounded-circle p-2 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center" style={{ width: '42px', height: '42px' }}>
+                          <i className="bi bi-send-fill fs-6"></i>
+                        </div>
+                        <h4 className="fs-5 fw-bold text-custom-heading mb-0">Send me a message</h4>
+                      </div>
+
+                      {errorMsg && (
+                        <div className="alert alert-danger py-2 px-3 mb-3 small" role="alert">
+                          {errorMsg}
+                        </div>
+                      )}
+
+                      <form onSubmit={handleSubmit}>
+                        <div className="row g-3 mb-3">
+                          <div className="col-md-6">
+                            <div className="contact-input-group">
+                              <i className="bi bi-person contact-input-icon"></i>
+                              <input
+                                type="text"
+                                required
+                                minLength={2}
+                                maxLength={100}
+                                placeholder="Your Name"
+                                value={formData.name}
+                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                className="form-control contact-input-field"
+                              />
+                            </div>
+                          </div>
+                          <div className="col-md-6">
+                            <div className="contact-input-group">
+                              <i className="bi bi-envelope contact-input-icon"></i>
+                              <input
+                                type="email"
+                                required
+                                maxLength={120}
+                                pattern="[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+                                placeholder="Your Email"
+                                value={formData.email}
+                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                className="form-control contact-input-field"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mb-3">
+                          <div className="contact-input-group align-items-start">
+                            <i className="bi bi-chat-text contact-input-icon pt-2"></i>
+                            <textarea
+                              rows={3}
+                              required
+                              minLength={5}
+                              maxLength={2000}
+                              placeholder="Your Message"
+                              value={formData.message}
+                              onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                              className="form-control contact-input-field"
+                              style={{ paddingTop: '0.65rem' }}
+                            ></textarea>
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={sending}
+                          className="btn btn-primary-gradient btn-md rounded-pill w-100 py-2.5 fs-6 fw-bold d-flex align-items-center justify-content-center gap-2"
+                        >
+                          <i className={`bi ${sending ? 'bi-hourglass-split' : 'bi-send-fill'}`}></i>{' '}
+                          {sending ? 'Sending...' : 'Send Message'}
+                        </button>
+                      </form>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
-
-              {/* Form Header */}
-              <div className="d-flex align-items-center gap-3 mb-3">
-                <div className="rounded-circle p-2 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center" style={{ width: '42px', height: '42px' }}>
-                  <i className="bi bi-send-fill fs-6"></i>
-                </div>
-                <h4 className="fs-5 fw-bold text-custom-heading mb-0">Send me a message</h4>
-              </div>
-
-              {errorMsg && (
-                <div className="alert alert-danger py-2 px-3 mb-3 small" role="alert">
-                  {errorMsg}
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit}>
-                <div className="row g-3 mb-3">
-                  <div className="col-md-6">
-                    <div className="contact-input-group">
-                      <i className="bi bi-person contact-input-icon"></i>
-                      <input
-                        type="text"
-                        required
-                        minLength={2}
-                        maxLength={100}
-                        placeholder="Your Name"
-                        value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="form-control contact-input-field"
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6">
-                    <div className="contact-input-group">
-                      <i className="bi bi-envelope contact-input-icon"></i>
-                      <input
-                        type="email"
-                        required
-                        maxLength={120}
-                        pattern="[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
-                        placeholder="Your Email"
-                        value={formData.email}
-                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                        className="form-control contact-input-field"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mb-3">
-                  <div className="contact-input-group align-items-start">
-                    <i className="bi bi-chat-text contact-input-icon pt-2"></i>
-                    <textarea
-                      rows={3}
-                      required
-                      minLength={5}
-                      maxLength={2000}
-                      placeholder="Your Message"
-                      value={formData.message}
-                      onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                      className="form-control contact-input-field"
-                      style={{ paddingTop: '0.65rem' }}
-                    ></textarea>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="btn btn-primary-gradient btn-md rounded-pill w-100 py-2.5 fs-6 fw-bold d-flex align-items-center justify-content-center gap-2"
-                >
-                  <i className="bi bi-send-fill"></i> Send Message
-                </button>
-              </form>
-
-              {submitted && (
-                <div className="mt-3 p-3 bg-success bg-opacity-25 text-success border border-success border-opacity-25 rounded-3 text-center small">
-                  <i className="bi bi-check-circle-fill me-2"></i>
-                  Thank you! Your message has been sent successfully.
-                </div>
-              )}
             </BorderGlow>
           </ScrollReveal>
         </div>
