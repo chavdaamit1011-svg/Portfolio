@@ -219,6 +219,30 @@
   border-bottom: none;
 }
 
+/* Crisp Calendar Icon on Admin Date Inputs */
+.admin-date-input {
+  color: #0f172a;
+  font-weight: 500;
+}
+
+.admin-date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.78;
+  padding: 2px;
+  border-radius: 6px;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.admin-date-input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  background: rgba(37, 99, 235, 0.1);
+}
+
+/* GPU-friendly containment for smoother scrolling */
+.admin-main {
+  contain: layout style;
+}
+
 /* Soft Animated Floating Orbs */
 .admin-orb {
   position: fixed;

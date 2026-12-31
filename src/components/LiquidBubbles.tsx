@@ -44,7 +44,7 @@ const INITIAL_BUBBLES: BubbleDef[] = [
 
 const DROPLET_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315]
 
-export default function LiquidBubbles() {
+function LiquidBubbles() {
   const [poppedIds, setPoppedIds] = useState<Set<number>>(new Set())
   const [splashes, setSplashes] = useState<SplashEvent[]>([])
 
@@ -245,3 +245,5 @@ export default function LiquidBubbles() {
     </div>
   )
 }
+
+export default React.memo(LiquidBubbles)

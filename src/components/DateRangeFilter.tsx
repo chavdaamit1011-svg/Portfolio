@@ -1,5 +1,5 @@
-import React from 'react'
-import { Calendar } from 'lucide-react'
+import React, { useState, useRef, useEffect } from 'react'
+import { CalendarDays, X } from 'lucide-react'
 import type { AnalyticsStore } from '../utils/analytics'
 
 export type DateRangePreset = '7d' | 'month' | 'year' | 'all' | 'custom'
@@ -45,7 +45,6 @@ function getBounds(range: DateRangeState): { startMs: number | null; endMs: numb
     return { startMs: start.getTime(), endMs: null }
   }
 
-  // Custom date range
   const startMs = range.from ? new Date(`${range.from}T00:00:00`).getTime() : null
   const endMs = range.to ? new Date(`${range.to}T23:59:59.999`).getTime() : null
   return {
@@ -93,66 +92,159 @@ export function filterAnalyticsByDateRange(
   }
 }
 
+function formatShortDate(iso: string): string {
+  if (!iso) return ''
+  const [y, m, d] = iso.split('-')
+  if (!y || !m || !d) return iso
+  return `${d}/${m}`
+}
+
 interface DateRangeFilterProps {
   value: DateRangeState
   onChange: (next: DateRangeState) => void
 }
 
 export default function DateRangeFilter({ value, onChange }: DateRangeFilterProps) {
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!popoverOpen) return
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setPopoverOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [popoverOpen])
+
+  const customLabel =
+    value.preset === 'custom' && (value.from || value.to)
+      ? `${formatShortDate(value.from) || '...'} - ${formatShortDate(value.to) || '...'}`
+      : 'Custom'
+
   return (
-    <div className="d-flex flex-wrap align-items-center gap-2">
+    <div ref={wrapRef} className="position-relative d-inline-flex align-items-center">
       <div
-        className="d-inline-flex align-items-center gap-1 p-1 rounded-pill"
+        className="d-inline-flex align-items-center flex-nowrap gap-1 p-1 rounded-pill"
         style={{
           background: 'rgba(241,245,249,0.95)',
           boxShadow: 'inset 0 1px 3px rgba(15,23,42,0.06)',
         }}
       >
-        <span className="ps-2 pe-1 d-inline-flex align-items-center" style={{ color: '#64748b' }}>
-          <Calendar size={14} />
-        </span>
         {PRESETS.map((p) => {
           const active = value.preset === p.id
+          const isCustom = p.id === 'custom'
           return (
             <button
               key={p.id}
               type="button"
-              onClick={() => onChange({ ...value, preset: p.id })}
-              className="border-0 px-3 py-1 rounded-pill small fw-semibold"
+              onClick={() => {
+                if (isCustom) {
+                  onChange({ ...value, preset: 'custom' })
+                  setPopoverOpen((o) => (value.preset === 'custom' ? !o : true))
+                } else {
+                  setPopoverOpen(false)
+                  onChange({ ...value, preset: p.id })
+                }
+              }}
+              className="border-0 px-3 py-1 rounded-pill small fw-semibold d-inline-flex align-items-center gap-1.5 text-nowrap"
               style={{
                 fontSize: '0.76rem',
                 background: active ? 'linear-gradient(145deg, #2563eb, #1d4ed8)' : 'transparent',
                 color: active ? '#ffffff' : '#475569',
                 boxShadow: active ? '0 4px 12px -3px rgba(37,99,235,0.45)' : 'none',
                 cursor: 'pointer',
-                transition: 'all 0.18s ease',
+                transition: 'background 0.16s ease, color 0.16s ease',
               }}
             >
-              {p.label}
+              {isCustom && <CalendarDays size={13} strokeWidth={2.2} />}
+              <span>{isCustom ? customLabel : p.label}</span>
             </button>
           )
         })}
       </div>
 
-      {value.preset === 'custom' && (
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <input
-            type="date"
-            value={value.from}
-            onChange={(e) => onChange({ ...value, from: e.target.value })}
-            className="clay-input py-1 px-2 small"
-            style={{ fontSize: '0.78rem' }}
-            aria-label="From date"
-          />
-          <span className="small" style={{ color: '#94a3b8' }}>to</span>
-          <input
-            type="date"
-            value={value.to}
-            onChange={(e) => onChange({ ...value, to: e.target.value })}
-            className="clay-input py-1 px-2 small"
-            style={{ fontSize: '0.78rem' }}
-            aria-label="To date"
-          />
+      {/* Floating Custom Date Range Popover (keeps header cleanly on 1 line!) */}
+      {popoverOpen && (
+        <div
+          className="position-absolute p-3 rounded-4"
+          style={{
+            top: 'calc(100% + 10px)',
+            right: 0,
+            width: 280,
+            zIndex: 80,
+            background: '#ffffff',
+            border: '1px solid rgba(226,232,240,0.95)',
+            boxShadow: '0 20px 40px -14px rgba(15,23,42,0.18), 0 4px 12px rgba(15,23,42,0.06)',
+          }}
+        >
+          <div className="d-flex align-items-center justify-content-between mb-2.5">
+            <span className="small fw-bold" style={{ color: '#0f172a' }}>
+              Custom Date Range
+            </span>
+            <button
+              type="button"
+              onClick={() => setPopoverOpen(false)}
+              className="border-0 bg-transparent p-0 d-inline-flex align-items-center"
+              style={{ color: '#64748b', cursor: 'pointer' }}
+              aria-label="Close"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <div className="d-flex flex-column gap-2 mb-3">
+            <div>
+              <label className="form-label mb-1 fw-semibold" style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                From Date
+              </label>
+              <input
+                type="date"
+                value={value.from}
+                onChange={(e) => onChange({ ...value, preset: 'custom', from: e.target.value })}
+                className="clay-input admin-date-input w-100 py-1.5 px-2.5 small"
+              />
+            </div>
+            <div>
+              <label className="form-label mb-1 fw-semibold" style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                To Date
+              </label>
+              <input
+                type="date"
+                value={value.to}
+                onChange={(e) => onChange({ ...value, preset: 'custom', to: e.target.value })}
+                className="clay-input admin-date-input w-100 py-1.5 px-2.5 small"
+              />
+            </div>
+          </div>
+
+          <div className="d-flex align-items-center justify-content-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onChange({ preset: 'all', from: '', to: '' })
+                setPopoverOpen(false)
+              }}
+              className="border-0 bg-transparent px-2 py-1 small fw-semibold"
+              style={{ color: '#64748b', cursor: 'pointer' }}
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => setPopoverOpen(false)}
+              className="border-0 px-3 py-1.5 rounded-pill small fw-semibold"
+              style={{
+                background: 'linear-gradient(145deg, #2563eb, #1d4ed8)',
+                color: '#ffffff',
+                cursor: 'pointer',
+              }}
+            >
+              Apply
+            </button>
+          </div>
         </div>
       )}
     </div>

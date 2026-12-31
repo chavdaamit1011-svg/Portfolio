@@ -148,6 +148,14 @@ const ADMIN_TABS: {
 const AUTH_SESSION_KEY = 'portfolio_admin_unlocked'
 const ADMIN_SESSION_ID_KEY = 'portfolio_admin_session_id'
 const ADMIN_DEVICE_ID_KEY = 'portfolio_admin_device_id'
+const ADMIN_ACTIVE_TAB_KEY = 'portfolio_admin_active_tab'
+
+function getInitialAdminTab(): AdminTab {
+  if (typeof window === 'undefined') return 'overview'
+  const saved = localStorage.getItem(ADMIN_ACTIVE_TAB_KEY) as AdminTab | null
+  if (saved && ADMIN_TABS.some((t) => t.id === saved)) return saved
+  return 'overview'
+}
 
 function getOrCreateAdminDeviceId(): string {
   if (typeof window === 'undefined') return 'server'
@@ -184,7 +192,11 @@ export default function AdminPanel() {
   const [isBlocked, setIsBlocked] = useState(false)
   const [pinError, setPinError] = useState('')
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview')
+  const [activeTab, setActiveTab] = useState<AdminTab>(getInitialAdminTab)
+
+  useEffect(() => {
+    localStorage.setItem(ADMIN_ACTIVE_TAB_KEY, activeTab)
+  }, [activeTab])
   const [content, setContent] = useState<PortfolioContentStore>(() => getContentStore())
   const [store, setStore] = useState<AnalyticsStore>(() => getAnalyticsStore())
   const [selectedVisitor, setSelectedVisitor] = useState<VisitorRecord | null>(null)
@@ -200,20 +212,28 @@ export default function AdminPanel() {
   }
 
   // Pull from MongoDB (Compass local / Atlas Vercel) with smooth fallback to localStorage
+  // Only polls while Overview/Analytics is active and tab is visible (eliminates UI lag!)
   useEffect(() => {
     let active = true
 
     const sync = async () => {
+      if (document.hidden) return
       const result = await fetchAnalyticsFromMongo()
       if (!active) return
       setStore(result.store)
     }
 
-    sync()
+    if (activeTab === 'overview' || activeTab === 'analytics') {
+      void sync()
+    }
     const onLocalUpdate = () => setStore(getAnalyticsStore())
     window.addEventListener('portfolio-analytics-updated', onLocalUpdate)
     window.addEventListener('storage', onLocalUpdate)
-    const interval = window.setInterval(sync, 8000)
+    const interval = window.setInterval(() => {
+      if (!document.hidden && (activeTab === 'overview' || activeTab === 'analytics')) {
+        void sync()
+      }
+    }, 25000)
 
     return () => {
       active = false
@@ -221,7 +241,7 @@ export default function AdminPanel() {
       window.removeEventListener('storage', onLocalUpdate)
       window.clearInterval(interval)
     }
-  }, [])
+  }, [activeTab])
 
   // Sync CMS content from MongoDB on mount
   useEffect(() => {
