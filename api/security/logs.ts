@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'http'
-import { type ApiResponse, sendGenericError } from '../_lib/security'
-import { getSecurityOverview } from '../_lib/securityStore'
+import { type ApiResponse, sendGenericError } from '../_lib/security.js'
+import { getSecurityOverview } from '../_lib/securityStore.js'
 
 interface VercelRequest extends IncomingMessage {
   method?: string

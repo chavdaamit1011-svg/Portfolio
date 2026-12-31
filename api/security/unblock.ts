@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'http'
-import { type ApiResponse, isStrictString, sendGenericError } from '../_lib/security'
-import { unblockIp } from '../_lib/securityStore'
+import { type ApiResponse, isStrictString, sendGenericError } from '../_lib/security.js'
+import { unblockIp } from '../_lib/securityStore.js'
 
 interface VercelRequest extends IncomingMessage {
   method?: string

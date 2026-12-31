@@ -1,4 +1,4 @@
-import { getAnalyticsDb } from './mongodb'
+import { getAnalyticsDb } from './mongodb.js'
 
 export interface BlockedIpRecord {
   ip: string

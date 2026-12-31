@@ -1,12 +1,12 @@
 import type { IncomingMessage } from 'http'
-import { getAnalyticsDb } from '../_lib/mongodb'
+import { getAnalyticsDb } from '../_lib/mongodb.js'
 import {
   type ApiResponse,
   RATE_LIMITS,
   getClientIp,
   checkRateLimit,
   sendGenericError,
-} from '../_lib/security'
+} from '../_lib/security.js'
 
 interface VercelRequest extends IncomingMessage {
   method?: string

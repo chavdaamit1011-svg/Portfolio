@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'http'
 import crypto from 'crypto'
-import { getAnalyticsDb } from '../_lib/mongodb'
+import { getAnalyticsDb } from '../_lib/mongodb.js'
 import {
   type ApiResponse,
   RATE_LIMITS,
@@ -8,12 +8,12 @@ import {
   checkRateLimit,
   isValidOtp,
   sendGenericError,
-} from '../_lib/security'
+} from '../_lib/security.js'
 import {
   parseUserAgent,
   isIpBlocked,
   logLoginAttempt,
-} from '../_lib/securityStore'
+} from '../_lib/securityStore.js'
 
 interface VercelRequest extends IncomingMessage {
   method?: string
