@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import SEO from './SEO'
+import MagneticButton from './MagneticButton'
+import EyeFollowButton from './EyeFollowButton'
 import resumePdf from '../assets/Amit-1.pdf.pdf'
 
 const phrases = [
@@ -79,54 +80,58 @@ export default function Hero() {
           MERN Stack & Full Stack Web Developer based in Ahmedabad, Gujarat. Building high-performance React.js, Next.js, Node.js, and AI-driven web applications.
         </p>
 
-        {/* Perfectly Balanced Symmetrical Center Aligned Buttons Trio with Framer Motion */}
+        {/* Perfectly Balanced Symmetrical Center Aligned Buttons Trio with Glossy Black Venom Magnetic Effect */}
         <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mt-3 mb-4 w-100 mx-auto">
-          <motion.div
-            whileHover={{ y: -3, scale: 1.03 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-          >
+          <MagneticButton strength={0.22} blobColor="#0a0b0e">
             <Link
               to="/projects"
               data-track="Hero - View My Work"
-              className="btn btn-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center"
-              style={{ minWidth: '165px', maxWidth: '100%' }}
+              className="rounded-pill px-4 py-3 fs-6 fw-semibold position-relative z-2 d-inline-flex align-items-center justify-content-center text-white text-decoration-none"
+              style={{
+                minWidth: '165px',
+                background: 'linear-gradient(180deg, #2b2f38 0%, #0d0f13 48%, #020304 100%)',
+                border: '1px solid rgba(255,255,255,0.18)',
+                boxShadow: '0 14px 28px -8px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.32), inset 0 -4px 8px rgba(0,0,0,0.6)',
+              }}
             >
               View My Work
             </Link>
-          </motion.div>
-          <motion.div
-            whileHover={{ y: -3, scale: 1.03 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-          >
-            <Link
+          </MagneticButton>
+          <MagneticButton strength={0.22} blobColor="#0a0b0e">
+            <EyeFollowButton
               to="/contact"
-              data-track="Hero - Contact Me"
-              className="btn btn-outline-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center"
-              style={{ minWidth: '165px', maxWidth: '100%' }}
-            >
-              Contact Me
-            </Link>
-          </motion.div>
-          <motion.div
-            whileHover={{ y: -3, scale: 1.03 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            className="d-none d-md-inline-flex"
-          >
+              text="Contact Me"
+              dataTrack="Hero - Contact Me"
+              buttonColor="linear-gradient(180deg, #2b2f38 0%, #0d0f13 48%, #020304 100%)"
+              textColor="#ffffff"
+              eyeColor="#ffffff"
+              pupilColor="#0a0b0e"
+              eyeCount={2}
+              eyeSize={28}
+              pupilSize={11}
+              eyeGap={4}
+              range={6}
+              blinking
+            />
+          </MagneticButton>
+          <MagneticButton strength={0.22} blobColor="#0a0b0e" className="d-none d-md-inline-flex">
             <a
               href={resumePdf}
               download="Amit_Chavda_Resume.pdf"
               target="_blank"
               rel="noopener noreferrer"
               data-track="Hero - Download Resume"
-              className="btn btn-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center gap-2 text-decoration-none"
-              style={{ minWidth: '185px', maxWidth: '100%' }}
+              className="rounded-pill px-4 py-3 fs-6 fw-semibold position-relative z-2 d-inline-flex align-items-center justify-content-center gap-2 text-white text-decoration-none"
+              style={{
+                minWidth: '185px',
+                background: 'linear-gradient(180deg, #2b2f38 0%, #0d0f13 48%, #020304 100%)',
+                border: '1px solid rgba(255,255,255,0.18)',
+                boxShadow: '0 14px 28px -8px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.32), inset 0 -4px 8px rgba(0,0,0,0.6)',
+              }}
             >
               <i className="bi bi-download"></i> Download Resume
             </a>
-          </motion.div>
+          </MagneticButton>
         </div>
 
         {/* Hero Social Icon Bar */}

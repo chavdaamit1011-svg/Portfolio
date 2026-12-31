@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { BrowserRouter as Router, Routes, Route, useLocation, Link } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
@@ -99,19 +99,10 @@ function AppContent({ theme, toggleTheme }: { theme: ThemeMode; toggleTheme: () 
 
       {/* Footer */}
       <footer className="py-4 mt-5 bg-transparent">
-        <div className="container text-center d-flex flex-column flex-sm-row align-items-center justify-content-center gap-2 gap-sm-3">
+        <div className="container text-center">
           <p className="text-custom-muted small mb-0">
             © {new Date().getFullYear()} <span className="brand-text fs-5 text-gradient-cyan-purple fw-bold">Chavda Amit.</span> All rights reserved.
           </p>
-          <span className="text-custom-muted opacity-50 d-none d-sm-inline">•</span>
-          <Link
-            to="/admin"
-            data-track="Footer Admin Link"
-            className="text-custom-muted small text-decoration-none d-inline-flex align-items-center gap-1"
-            style={{ transition: 'color 0.2s ease' }}
-          >
-            <i className="bi bi-speedometer2"></i> Admin
-          </Link>
         </div>
       </footer>
     </div>

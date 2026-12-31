@@ -1,7 +1,8 @@
 import React from 'react'
 import BorderGlow from './BorderGlow'
 import SEO from './SEO'
-import { projects, Project } from '../data/projectsData'
+import ScrollReveal from './ScrollReveal'
+import { projects } from '../data/projectsData'
 
 export default function Projects() {
   return (
@@ -14,16 +15,16 @@ export default function Projects() {
       />
       <div className="container py-2">
         {/* Section Heading */}
-        <div className="text-center mb-4">
+        <ScrollReveal className="text-center mb-4">
           <h2 className="section-title">
             <i className="bi bi-folder-fill me-2 text-cyan"></i> Projects
           </h2>
           <div className="section-title-underline"></div>
-        </div>
+        </ScrollReveal>
 
         <div className="row g-4">
-          {projects.map((proj) => (
-            <div key={proj.id} className="col-md-6 col-lg-4">
+          {projects.map((proj, idx) => (
+            <ScrollReveal key={proj.id} delay={idx * 0.06} className="col-md-6 col-lg-4">
               <BorderGlow
                 className="h-100 p-3"
                 borderRadius={16}
@@ -78,7 +79,7 @@ export default function Projects() {
                   </div>
                 </div>
               </BorderGlow>
-            </div>
+            </ScrollReveal>
           ))}
         </div>
       </div>

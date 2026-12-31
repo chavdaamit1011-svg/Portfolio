@@ -436,17 +436,17 @@ body {
 
 .nav-link-custom.active {
   color: #ffffff !important;
-  background: linear-gradient(90deg, #00BFFF 0%, #168BFF 50%, #7C3CFF 100%) !important;
+  background: transparent !important;
   border-radius: 999px !important;
-  box-shadow: 0 4px 15px rgba(0, 180, 255, 0.35) !important;
+  box-shadow: none !important;
   border: none !important;
   font-weight: 600;
 }
 
 [data-theme='light'] .nav-link-custom.active {
   color: #ffffff !important;
-  background: linear-gradient(90deg, #00AEEF 0%, #168BFF 50%, #7C3CFF 100%) !important;
-  box-shadow: 0 4px 14px rgba(0, 174, 239, 0.3) !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 /* Smooth Accordion Mobile Menu (Inside Main Navbar Container) */

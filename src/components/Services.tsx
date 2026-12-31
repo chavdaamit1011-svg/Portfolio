@@ -1,6 +1,7 @@
 import React from 'react'
 import BorderGlow from './BorderGlow'
 import SEO from './SEO'
+import ScrollReveal from './ScrollReveal'
 
 export default function Services() {
   const servicesList = [
@@ -46,17 +47,17 @@ export default function Services() {
       />
       <div className="container py-2 max-w-4xl mx-auto">
         {/* Section Heading */}
-        <div className="text-center mb-4">
+        <ScrollReveal className="text-center mb-4">
           <h2 className="section-title">
             <i className="bi bi-gear-fill me-2 text-cyan"></i> Services
           </h2>
           <div className="section-title-underline"></div>
-        </div>
+        </ScrollReveal>
 
         {/* 2x2 Sleek Services Grid */}
         <div className="row g-3">
           {servicesList.map((service, idx) => (
-            <div key={idx} className="col-md-6">
+            <ScrollReveal key={idx} delay={idx * 0.06} className="col-md-6">
               <BorderGlow
                 className="p-3 p-md-4 h-100 text-center d-flex flex-column align-items-center justify-content-center"
                 borderRadius={16}
@@ -83,7 +84,7 @@ export default function Services() {
                   {service.description}
                 </p>
               </BorderGlow>
-            </div>
+            </ScrollReveal>
           ))}
         </div>
       </div>

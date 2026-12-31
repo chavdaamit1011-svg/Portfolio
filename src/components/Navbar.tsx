@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import logoAmit from '../assets/logoAmit.png'
 import resumePdf from '../assets/Amit-1.pdf.pdf'
 import ProfileDrawer from './ProfileDrawer'
@@ -10,6 +11,7 @@ interface NavbarProps {
 }
 
 export default function Navbar({ theme, toggleTheme }: NavbarProps) {
+  const location = useLocation()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
   const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState(false)
@@ -163,50 +165,52 @@ export default function Navbar({ theme, toggleTheme }: NavbarProps) {
               <div className="nav-vertical-divider d-block"></div>
             </div>
 
-            {/* PART 2: CENTER (Navigation Links - Integrated Inline inside Unified Header Bar) */}
+            {/* PART 2: CENTER (Navigation Links with Framer Motion sliding active pill) */}
             <div className="d-none d-lg-block">
               <ul className="nav flex-row align-items-center gap-1 mb-0 list-unstyled">
-                <li className="nav-item">
-                  <NavLink
-                    className={({ isActive }) => `nav-link nav-link-custom ${isActive ? 'active' : ''}`}
-                    to="/"
-                    end
-                  >
-                    Home
-                  </NavLink>
-                </li>
-                <li className="nav-item">
-                  <NavLink
-                    className={({ isActive }) => `nav-link nav-link-custom ${isActive ? 'active' : ''}`}
-                    to="/about"
-                  >
-                    About
-                  </NavLink>
-                </li>
-                <li className="nav-item">
-                  <NavLink
-                    className={({ isActive }) => `nav-link nav-link-custom ${isActive ? 'active' : ''}`}
-                    to="/services"
-                  >
-                    Services
-                  </NavLink>
-                </li>
-                <li className="nav-item">
-                  <NavLink
-                    className={({ isActive }) => `nav-link nav-link-custom ${isActive ? 'active' : ''}`}
-                    to="/projects"
-                  >
-                    Projects
-                  </NavLink>
-                </li>
-                <li className="nav-item">
-                  <NavLink
-                    className={({ isActive }) => `nav-link nav-link-custom ${isActive ? 'active' : ''}`}
-                    to="/contact"
-                  >
-                    Contact
-                  </NavLink>
-                </li>
+                {[
+                  { to: '/', label: 'Home', end: true },
+                  { to: '/about', label: 'About', end: false },
+                  { to: '/services', label: 'Services', end: false },
+                  { to: '/projects', label: 'Projects', end: false },
+                  { to: '/contact', label: 'Contact', end: false },
+                ].map((link) => {
+                  const isActive = link.end
+                    ? location.pathname === link.to
+                    : location.pathname.startsWith(link.to)
+                  return (
+                    <li key={link.to} className="nav-item">
+                      <NavLink
+                        className={`nav-link nav-link-custom position-relative ${isActive ? 'active' : ''}`}
+                        to={link.to}
+                        end={link.end}
+                        style={{ zIndex: 1 }}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="navbar-active-pill"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              borderRadius: 999,
+                              background:
+                                theme === 'light'
+                                  ? 'linear-gradient(90deg, #00AEEF 0%, #168BFF 50%, #7C3CFF 100%)'
+                                  : 'linear-gradient(90deg, #00BFFF 0%, #168BFF 50%, #7C3CFF 100%)',
+                              boxShadow:
+                                theme === 'light'
+                                  ? '0 4px 14px rgba(0, 174, 239, 0.3)'
+                                  : '0 4px 15px rgba(0, 180, 255, 0.35)',
+                              zIndex: -1,
+                            }}
+                          />
+                        )}
+                        {link.label}
+                      </NavLink>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
 

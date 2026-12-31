@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import SEO from './SEO'
+import ScrollReveal from './ScrollReveal'
 
 export default function Contact() {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' })
@@ -48,15 +49,15 @@ export default function Contact() {
       />
       <div className="container py-2 max-w-6xl mx-auto">
         {/* Section Heading */}
-        <div className="text-center mb-4">
+        <ScrollReveal className="text-center mb-4">
           <h2 className="section-title">
             <i className="bi bi-envelope-fill me-2 text-cyan"></i> Contact
           </h2>
           <div className="section-title-underline"></div>
-        </div>
+        </ScrollReveal>
 
         {/* Top Header Text Banner */}
-        <div className="mb-4 text-center text-md-start">
+        <ScrollReveal delay={0.05} className="mb-4 text-center text-md-start">
           <span className="badge-connect-pill mb-3 d-inline-flex align-items-center gap-2 px-3 py-1.5 rounded-pill small fw-semibold text-cyan bg-cyan bg-opacity-10 border border-cyan border-opacity-20">
             <span className="pulse-dot-cyan"></span> Open for Full-Time Opportunities & Projects
           </span>
@@ -68,12 +69,12 @@ export default function Contact() {
           <p className="text-custom-muted mb-4 fs-6 lh-base mx-auto mx-md-0" style={{ maxWidth: '620px' }}>
             Feel free to reach out to me for web development projects, freelance inquiries, or software engineering job opportunities.
           </p>
-        </div>
+        </ScrollReveal>
 
         {/* 2-Column Row starting EXACTLY at Location Card & Contact Form Card */}
         <div className="row g-4 g-lg-5 align-items-start">
           {/* Left Column: Location, Email, Phone Cards + Social Icons */}
-          <div className="col-lg-5 mb-4 mb-lg-0">
+          <ScrollReveal delay={0.08} className="col-lg-5 mb-4 mb-lg-0">
             <div className="d-flex flex-column gap-3 mb-4">
               {/* Location Card */}
               <div className="custom-card p-3 d-flex align-items-center gap-3">
@@ -160,10 +161,10 @@ export default function Contact() {
                 <i className="bi bi-whatsapp fs-5 text-whatsapp"></i>
               </a>
             </div>
-          </div>
+          </ScrollReveal>
 
           {/* Right Column: Compact Contact Form Card starting ALIGNED with Location Card */}
-          <div className="col-lg-7">
+          <ScrollReveal delay={0.14} className="col-lg-7">
             <div className="custom-card p-4 p-md-4 position-relative overflow-hidden">
               {/* Decorative Matrix Dots Pattern in Top Right Corner */}
               <div className="position-absolute top-0 end-0 p-4 opacity-25 pointer-events-none d-none d-sm-block">
@@ -260,7 +261,7 @@ export default function Contact() {
                 </div>
               )}
             </div>
-          </div>
+          </ScrollReveal>
         </div>
       </div>
     </section>

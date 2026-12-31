@@ -4,6 +4,7 @@ import featureEngCertImg from '../assets/Chavda Amit - Feature Engineering.png'
 import featureEngPdf from '../assets/certificate-u3jvgchsurj5-1785312229.pdf'
 import BorderGlow from './BorderGlow'
 import SEO from './SEO'
+import ScrollReveal from './ScrollReveal'
 import { getDynamicExperience, getDynamicProjectsCount } from '../utils/dynamicStats'
 
 export default function About() {
@@ -163,12 +164,12 @@ export default function About() {
       />
       <div className="container py-2">
         {/* Section Heading */}
-        <div className="text-center mb-4">
+        <ScrollReveal className="text-center mb-4">
           <h2 className="section-title">
             <i className="bi bi-person-fill me-2 text-cyan"></i> About Me
           </h2>
           <div className="section-title-underline"></div>
-        </div>
+        </ScrollReveal>
 
         <div className="row align-items-center g-5 mb-5">
           {/* Left Column: Profile Card Frame with BorderGlow */}
@@ -237,7 +238,7 @@ export default function About() {
         </div>
 
         {/* SECTION 2: Career / Work Experience */}
-        <div className="mb-5 py-3">
+        <ScrollReveal className="mb-5 py-3">
           <div className="text-center mb-4">
             <h3 className="section-title fs-3">
               <i className="bi bi-briefcase-fill me-2 text-cyan"></i> Career & Experience
@@ -313,10 +314,10 @@ export default function About() {
               Working on live client web projects using React.js, Next.js, Node.js, Express, and MongoDB to deliver high-performance responsive web applications.
             </p>
           </BorderGlow>
-        </div>
+        </ScrollReveal>
 
         {/* SECTION 3: Education Stacked (MCA Top, Red & White Middle, B.Com Bottom) */}
-        <div className="mb-5 py-3">
+        <ScrollReveal className="mb-5 py-3">
           <div className="text-center mb-4">
             <h3 className="section-title fs-3">
               <i className="bi bi-mortarboard-fill me-2 text-cyan"></i> Education
@@ -379,10 +380,10 @@ export default function About() {
               </p>
             </BorderGlow>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* SECTION 4: Skills Section with exact </> Skills and 🤖 AI Skills Headers */}
-        <div className="mb-5 py-3">
+        <ScrollReveal className="mb-5 py-3">
           {/* Header 1: </> Skills */}
           <div className="text-center mb-4">
             <h3 className="section-title fs-2 fw-bold text-custom-heading d-flex align-items-center justify-content-center gap-2">
@@ -461,10 +462,10 @@ export default function About() {
               </div>
             ))}
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* SECTION 5: Certificate Cards with Clean Theme Backgrounds */}
-        <div className="py-3">
+        <ScrollReveal className="py-3">
           <div className="text-center mb-4">
             <h3 className="section-title fs-2 fw-bold text-custom-heading d-flex align-items-center justify-content-center gap-2">
               <span>🎖️</span> Certificate
@@ -539,7 +540,7 @@ export default function About() {
               </div>
             ))}
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Certificate Modal Lightbox Popup */}
         {selectedCert && (
