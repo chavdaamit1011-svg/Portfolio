@@ -238,11 +238,6 @@
   background: rgba(37, 99, 235, 0.1);
 }
 
-/* GPU-friendly containment for smoother scrolling */
-.admin-main {
-  contain: layout style;
-}
-
 /* Soft Animated Floating Orbs */
 .admin-orb {
   position: fixed;
