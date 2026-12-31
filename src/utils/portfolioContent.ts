@@ -68,7 +68,7 @@ const CONTENT_STORAGE_KEY = 'portfolio_content_store_v2'
 
 const claudeCertSvg = `data:image/svg+xml;utf8,<svg viewBox="0 0 800 550" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="800" height="550" rx="12" fill="%2374835c"/><rect x="140" y="40" width="520" height="60" rx="30" fill="none" stroke="%231c2518" stroke-width="4"/><circle cx="175" cy="70" r="18" fill="none" stroke="%231c2518" stroke-width="3"/><path d="M 167 70 L 173 76 L 183 64" fill="none" stroke="%231c2518" stroke-width="3" stroke-linecap="round"/><text x="210" y="76" font-family="sans-serif" font-size="20" font-weight="bold" fill="%231c2518" letter-spacing="3">CERTIFICATE of COMPLETION</text><text x="400" y="210" font-family="serif" font-size="44" font-weight="bold" fill="%231c2518" text-anchor="middle">Chavda Amit</text><text x="400" y="260" font-family="sans-serif" font-size="20" fill="%231c2518" text-anchor="middle">has completed</text><text x="400" y="340" font-family="sans-serif" font-size="44" font-weight="900" fill="%231c2518" text-anchor="middle">Claude Code in Action</text><text x="400" y="480" font-family="sans-serif" font-size="24" font-weight="900" fill="%231c2518" text-anchor="middle" letter-spacing="4">ANTHROP%5CC</text></svg>`
 
-const redWhiteCertSvg = `data:image/svg+xml;utf8,<svg viewBox="0 0 800 520" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="800" height="520" rx="12" fill="%23ffffff"/><rect x="20" y="20" width="760" height="480" rx="8" fill="none" stroke="%23ef4444" stroke-width="3" stroke-dasharray="8 6"/><text x="400" y="100" font-family="sans-serif" font-size="32" font-weight="bold" fill="%23ef4444" text-anchor="middle">RED %26 WHITE</text><text x="400" y="130" font-family="sans-serif" font-size="14" font-weight="bold" fill="%2364748b" text-anchor="middle" letter-spacing="3">MULTIMEDIA EDUCATION</text><text x="400" y="230" font-family="serif" font-size="44" font-weight="bold" fill="%230f172a" text-anchor="middle">Chavda Amit</text><text x="400" y="270" font-family="sans-serif" font-size="18" fill="%230284c7" text-anchor="middle">Full Stack Web Development (MERN Stack)</text><rect x="220" y="320" width="360" height="46" rx="23" fill="rgba(34, 197, 94, 0.15)" stroke="%2322c55e" stroke-width="2"/><text x="400" y="350" font-family="sans-serif" font-size="15" font-weight="bold" fill="%2316a34a" text-anchor="middle">Course Completed • Certificate Pending</text><text x="400" y="430" font-family="sans-serif" font-size="13" fill="%2364748b" text-anchor="middle">May 2025 – April 2026</text></svg>`
+const redWhiteCertSvg = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg viewBox="0 0 800 520" width="800" height="520" xmlns="http://www.w3.org/2000/svg"><rect width="800" height="520" rx="12" fill="#ffffff"/><rect x="20" y="20" width="760" height="480" rx="8" fill="none" stroke="#ef4444" stroke-width="3" stroke-dasharray="8 6"/><text x="400" y="100" font-family="sans-serif" font-size="32" font-weight="bold" fill="#ef4444" text-anchor="middle">RED &amp; WHITE</text><text x="400" y="130" font-family="sans-serif" font-size="14" font-weight="bold" fill="#64748b" text-anchor="middle" letter-spacing="3">MULTIMEDIA EDUCATION</text><text x="400" y="230" font-family="serif" font-size="44" font-weight="bold" fill="#0f172a" text-anchor="middle">Chavda Amit</text><text x="400" y="270" font-family="sans-serif" font-size="18" fill="#0284c7" text-anchor="middle">Full Stack Web Development (MERN Stack)</text><rect x="220" y="320" width="360" height="46" rx="23" fill="#dcfce7" stroke="#22c55e" stroke-width="2"/><text x="400" y="350" font-family="sans-serif" font-size="15" font-weight="bold" fill="#16a34a" text-anchor="middle">Full Stack Web Development</text><text x="400" y="430" font-family="sans-serif" font-size="13" fill="#64748b" text-anchor="middle">May 2025 - April 2026</text></svg>`)}`
 
 function seedDefaultContent(): PortfolioContentStore {
   return {
@@ -213,14 +213,21 @@ export function saveContentSection<K extends ContentSectionKey>(
     // Handle storage quota cleanly
   }
 
-  // Sync with MongoDB API in the background
+  // Sync with MongoDB API in the background and log any failure clearly
   fetch('/api/content', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ section, items }),
-  }).catch(() => {
-    // Gracefully fallback to localStorage if API is unavailable
   })
+    .then(async (res) => {
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        console.error(`[content sync] Failed to save "${section}":`, res.status, err)
+      }
+    })
+    .catch((err) => {
+      console.error(`[content sync] Network error saving "${section}":`, err)
+    })
 }
 
 export async function fetchContentFromMongo(): Promise<PortfolioContentStore> {
@@ -254,5 +261,41 @@ export function fileToDataUrl(file: File): Promise<string> {
     reader.onload = () => resolve(String(reader.result || ''))
     reader.onerror = () => reject(new Error('Failed to read image'))
     reader.readAsDataURL(file)
+  })
+}
+
+/**
+ * Compresses large uploaded images so MongoDB + Vercel serverless payloads stay
+ * compact (~100-350 KB) and load fast on live portfolio pages.
+ */
+export async function compressImageFile(file: File, maxDim = 1400, quality = 0.82): Promise<string> {
+  const rawDataUrl = await fileToDataUrl(file)
+  if (file.type === 'image/gif' || file.size < 220 * 1024) {
+    return rawDataUrl
+  }
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      let { width, height } = img
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height)
+        width = Math.max(1, Math.round(width * scale))
+        height = Math.max(1, Math.round(height * scale))
+      }
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        resolve(rawDataUrl)
+        return
+      }
+      ctx.drawImage(img, 0, 0, width, height)
+      const mime = file.type === 'image/png' ? 'image/webp' : 'image/jpeg'
+      const compressed = canvas.toDataURL(mime, quality)
+      resolve(compressed.length < rawDataUrl.length ? compressed : rawDataUrl)
+    }
+    img.onerror = () => resolve(rawDataUrl)
+    img.src = rawDataUrl
   })
 }

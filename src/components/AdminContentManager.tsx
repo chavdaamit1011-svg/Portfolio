@@ -25,6 +25,7 @@ import {
   type ManagedEducation,
   makeContentId,
   fileToDataUrl,
+  compressImageFile,
 } from '../utils/portfolioContent'
 import { validateImageFile, validatePdfFile } from '../utils/fileValidation'
 import MotionButton from './MotionButton'
@@ -83,7 +84,9 @@ function ImageLogoPicker({
     }
 
     try {
-      const dataUrl = await fileToDataUrl(file)
+      const dataUrl = isPdf
+        ? await fileToDataUrl(file)
+        : await compressImageFile(file)
       onChange(dataUrl)
     } catch {
       onError?.('Failed to read file')
