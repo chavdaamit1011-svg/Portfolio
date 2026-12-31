@@ -1,13 +1,44 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import BorderGlow from './BorderGlow'
 import SEO from './SEO'
 import ScrollReveal from './ScrollReveal'
-import { projects } from '../data/projectsData'
+import {
+  getContentStore,
+  fetchContentFromMongo,
+  type ManagedProject,
+} from '../utils/portfolioContent'
+
+function isPdfUrl(url?: string): boolean {
+  if (!url) return false
+  const lower = url.toLowerCase()
+  return lower.startsWith('data:application/pdf') || /\.pdf(\?.*|#.*)?$/.test(lower)
+}
 
 export default function Projects() {
+  const [managedProjects, setManagedProjects] = useState<ManagedProject[]>(
+    () => getContentStore().projects
+  )
+
+  useEffect(() => {
+    let active = true
+    fetchContentFromMongo().then((store) => {
+      if (active && Array.isArray(store.projects)) {
+        setManagedProjects(store.projects)
+      }
+    })
+    const onUpdated = () => setManagedProjects(getContentStore().projects)
+    window.addEventListener('portfolio-content-updated', onUpdated)
+    window.addEventListener('storage', onUpdated)
+    return () => {
+      active = false
+      window.removeEventListener('portfolio-content-updated', onUpdated)
+      window.removeEventListener('storage', onUpdated)
+    }
+  }, [])
+
   return (
     <section id="projects" className="py-4 position-relative">
-      <SEO 
+      <SEO
         title="Amit Chavda Projects | MERN, React, Node.js & AI Projects"
         description="Explore live web development projects by Amit Chavda. E-commerce stores, international agency web apps, and full-stack MERN applications built with React & Node.js."
         keywords="Amit Chavda Projects, MERN Stack Projects, React.js Web Applications, E-Commerce Development Ahmedabad"
@@ -23,7 +54,7 @@ export default function Projects() {
         </ScrollReveal>
 
         <div className="row g-4">
-          {projects.map((proj, idx) => (
+          {managedProjects.map((proj, idx) => (
             <ScrollReveal key={proj.id} delay={idx * 0.06} className="col-md-6 col-lg-4">
               <BorderGlow
                 className="h-100 p-3"
@@ -41,17 +72,32 @@ export default function Projects() {
                         <span className="browser-dot red"></span>
                         <span className="browser-dot yellow"></span>
                         <span className="browser-dot green"></span>
-                        <span className="browser-url-pill">{proj.domain}</span>
+                        <span className="browser-url-pill">{proj.domain || proj.category}</span>
                       </div>
 
-                      <div className="project-img-wrapper" style={{ minHeight: '190px', backgroundColor: 'var(--card-bg)' }}>
-                        <img
-                          src={proj.imgUrl}
-                          alt={proj.title}
-                          className="project-img-preview"
-                          loading="lazy"
-                          decoding="async"
-                        />
+                      <div
+                        className="project-img-wrapper d-flex align-items-center justify-content-center"
+                        style={{ minHeight: '190px', backgroundColor: isPdfUrl(proj.imgUrl) ? '#fef2f2' : 'var(--card-bg)' }}
+                      >
+                        {isPdfUrl(proj.imgUrl) ? (
+                          <a
+                            href={proj.imgUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="d-flex flex-column align-items-center justify-content-center gap-2 text-danger text-decoration-none py-4"
+                          >
+                            <i className="bi bi-file-earmark-pdf-fill" style={{ fontSize: '2.6rem' }}></i>
+                            <span className="small fw-semibold">Open Project PDF</span>
+                          </a>
+                        ) : (
+                          <img
+                            src={proj.imgUrl}
+                            alt={proj.title}
+                            className="project-img-preview"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        )}
                       </div>
                     </div>
 
@@ -68,14 +114,16 @@ export default function Projects() {
                       ))}
                     </div>
 
-                    <a
-                      href={proj.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-cyan small fw-semibold text-decoration-none d-inline-flex align-items-center gap-1 hover-underline"
-                    >
-                      View Live Project <i className="bi bi-arrow-up-right fs-6"></i>
-                    </a>
+                    {proj.liveUrl && (
+                      <a
+                        href={proj.liveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-cyan small fw-semibold text-decoration-none d-inline-flex align-items-center gap-1 hover-underline"
+                      >
+                        View Live Project <i className="bi bi-arrow-up-right fs-6"></i>
+                      </a>
+                    )}
                   </div>
                 </div>
               </BorderGlow>

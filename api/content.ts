@@ -48,10 +48,21 @@ async function parseBody(req: VercelRequest): Promise<Record<string, unknown>> {
 
 const ALLOWED_SECTIONS = ['projects', 'skills', 'certificates', 'experience', 'education', 'resume'] as const
 
+function isSafeInlineSvg(val: string): boolean {
+  const lower = val.toLowerCase()
+  if (!lower.startsWith('data:image/svg+xml')) return false
+  // Block any executable content inside inline SVG
+  if (/<script|javascript:|onload=|onerror=|onclick=|<foreignobject|<iframe/i.test(val)) {
+    return false
+  }
+  return val.length < 32 * 1024
+}
+
 function validateMediaField(val: unknown, kinds: Array<'pdf' | 'image'>, maxBytes: number): boolean {
   if (!val || (typeof val === 'string' && !val.trim())) return true
   if (typeof val !== 'string') return false
   if (val.startsWith('data:')) {
+    if (kinds.includes('image') && isSafeInlineSvg(val)) return true
     return isSafeDataUrl(val, kinds, maxBytes)
   }
   return isSafeHttpUrl(val)

@@ -199,8 +199,8 @@ export function getContentStore(): PortfolioContentStore {
 export function saveContentSection<K extends ContentSectionKey>(
   section: K,
   items: PortfolioContentStore[K]
-) {
-  if (typeof window === 'undefined') return
+): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window === 'undefined') return Promise.resolve({ ok: false })
   const store = getContentStore()
   const updated: PortfolioContentStore = {
     ...store,
@@ -213,20 +213,24 @@ export function saveContentSection<K extends ContentSectionKey>(
     // Handle storage quota cleanly
   }
 
-  // Sync with MongoDB API in the background and log any failure clearly
-  fetch('/api/content', {
+  // Sync with MongoDB API and return real status so Admin UI can confirm live save
+  return fetch('/api/content', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ section, items }),
   })
     .then(async (res) => {
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
+        const err = (await res.json().catch(() => ({}))) as { error?: string }
+        const msg = err.error || `HTTP ${res.status}`
         console.error(`[content sync] Failed to save "${section}":`, res.status, err)
+        return { ok: false, error: msg }
       }
+      return { ok: true }
     })
     .catch((err) => {
       console.error(`[content sync] Network error saving "${section}":`, err)
+      return { ok: false, error: 'Network error reaching server' }
     })
 }
 

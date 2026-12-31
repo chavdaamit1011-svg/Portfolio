@@ -258,8 +258,12 @@ export default function AdminPanel() {
     section: K,
     items: PortfolioContentStore[K]
   ) => {
-    saveContentSection(section, items)
     setContent((prev) => ({ ...prev, [section]: items }))
+    void saveContentSection(section, items).then((res) => {
+      if (!res.ok) {
+        showToast(`Warning: Not saved to live DB (${res.error || 'error'})`)
+      }
+    })
   }
 
   // Check if current IP is blocked on login screen load
