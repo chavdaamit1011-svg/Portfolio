@@ -258,6 +258,12 @@ body {
   transition: opacity 0.5s ease, visibility 0.5s ease;
 }
 
+.loader-overlay.loader-overlay--light {
+  --loader-bg-overlay: #f8fafc;
+  --loader-text: #0f172a;
+  background-color: #f8fafc;
+}
+
 /* From Uiverse.io by Cobp */
 .loader {
   position: relative;

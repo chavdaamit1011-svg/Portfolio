@@ -182,12 +182,16 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
   }
 
+  const isAdminSession =
+    typeof window !== 'undefined' &&
+    (checkIsAdminHost() || (checkIsLocalHost() && window.location.pathname.startsWith('/admin')))
+
   return (
     <MotionConfig reducedMotion="user">
       <Router>
         <AnalyticsTracker />
         <WelcomeIntro show={showWelcome} onComplete={handleWelcomeComplete} />
-        <Loader loading={!showWelcome && loading} />
+        <Loader loading={!showWelcome && loading} forceLight={isAdminSession} />
         <AppContent theme={theme} toggleTheme={toggleTheme} />
       </Router>
     </MotionConfig>
