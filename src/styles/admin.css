@@ -267,14 +267,24 @@
 }
 
 .admin-main {
-  flex: 1;
   min-width: 0;
-  margin-left: 280px;
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding-top: 98px;
-  padding-bottom: 32px;
+  position: fixed;
+  top: 114px;
+  left: 296px;
+  right: 16px;
+  bottom: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 2px 32px 2px;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.admin-main::-webkit-scrollbar {
+  display: none !important;
 }
 
 .admin-header-fixed {
@@ -306,7 +316,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 6px 4px 16px;
+  padding: 6px 14px 16px 0;
   margin-bottom: 14px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
 }
@@ -316,7 +326,7 @@
   border: none;
   box-shadow: none;
   padding: 0;
-  width: 46px;
+  width: 44px;
   height: 46px;
   overflow: hidden;
   display: inline-flex;
@@ -331,7 +341,7 @@
   max-width: none;
   object-fit: contain;
   display: block;
-  transform: translateY(1px);
+  transform: translate(-1px, 1px);
 }
 
 .admin-brand-name {
@@ -373,8 +383,13 @@
   }
 
   .admin-main {
-    margin-left: 0;
-    padding-top: 0;
+    position: static;
+    overflow: visible;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    padding: 0;
     gap: 16px;
   }
 

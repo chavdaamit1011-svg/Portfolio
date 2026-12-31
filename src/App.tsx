@@ -10,6 +10,7 @@ import Projects from './components/Projects'
 import Contact from './components/Contact'
 import NotFound from './components/NotFound'
 import Loader from './components/Loader'
+import WelcomeIntro from './components/WelcomeIntro'
 import AdminPanel from './components/AdminPanel'
 import AnalyticsTracker from './components/AnalyticsTracker'
 
@@ -122,7 +123,23 @@ export default function App() {
     const saved = localStorage.getItem('portfolio_theme') as ThemeMode
     return saved === 'light' ? 'light' : 'dark'
   })
-  const [loading, setLoading] = useState(true)
+  const [showWelcome, setShowWelcome] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const path = window.location.pathname
+    if (path.startsWith('/admin')) return false
+    const navEntries = performance.getEntriesByType?.('navigation') as PerformanceNavigationTiming[] | undefined
+    const isReload = navEntries?.[0]?.type === 'reload'
+    if (isReload) return false
+    return path === '/' && sessionStorage.getItem('portfolio_welcome_shown') !== '1'
+  })
+  const [loading, setLoading] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const path = window.location.pathname
+    const navEntries = performance.getEntriesByType?.('navigation') as PerformanceNavigationTiming[] | undefined
+    const isReload = navEntries?.[0]?.type === 'reload'
+    if (path.startsWith('/admin')) return isReload
+    return isReload || path !== '/' || sessionStorage.getItem('portfolio_welcome_shown') === '1'
+  })
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -131,11 +148,26 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
+    if (!showWelcome) return
+    const timer = setTimeout(() => {
+      sessionStorage.setItem('portfolio_welcome_shown', '1')
+      setShowWelcome(false)
+    }, 6500)
+    return () => clearTimeout(timer)
+  }, [showWelcome])
+
+  useEffect(() => {
+    if (!loading) return
     const timer = setTimeout(() => {
       setLoading(false)
     }, 1200)
     return () => clearTimeout(timer)
-  }, [])
+  }, [loading])
+
+  const handleWelcomeComplete = () => {
+    sessionStorage.setItem('portfolio_welcome_shown', '1')
+    setShowWelcome(false)
+  }
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
@@ -145,7 +177,8 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <Router>
         <AnalyticsTracker />
-        <Loader loading={loading} />
+        <WelcomeIntro show={showWelcome} onComplete={handleWelcomeComplete} />
+        <Loader loading={!showWelcome && loading} />
         <AppContent theme={theme} toggleTheme={toggleTheme} />
       </Router>
     </MotionConfig>

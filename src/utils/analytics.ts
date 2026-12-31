@@ -163,6 +163,14 @@ function emptyStore(): AnalyticsStore {
   }
 }
 
+const SAMPLE_DEVICE_IDS = new Set([
+  'dev_9f4a21c8e3b0',
+  'dev_3c7b88d1a912',
+  'dev_7a1e55f0d421',
+  'dev_5b2d90a7c188',
+  'dev_1e8c44b2f609',
+])
+
 export function getAnalyticsStore(): AnalyticsStore {
   if (typeof window === 'undefined') return emptyStore()
   try {
@@ -170,10 +178,18 @@ export function getAnalyticsStore(): AnalyticsStore {
     if (!raw) return emptyStore()
     const parsed = JSON.parse(raw) as Partial<AnalyticsStore>
     return {
-      visitors: Array.isArray(parsed.visitors) ? parsed.visitors : [],
-      pageViews: Array.isArray(parsed.pageViews) ? parsed.pageViews : [],
-      clicks: Array.isArray(parsed.clicks) ? parsed.clicks : [],
-      gtmEvents: Array.isArray(parsed.gtmEvents) ? parsed.gtmEvents : [],
+      visitors: Array.isArray(parsed.visitors)
+        ? parsed.visitors.filter((v) => !SAMPLE_DEVICE_IDS.has(v.deviceId))
+        : [],
+      pageViews: Array.isArray(parsed.pageViews)
+        ? parsed.pageViews.filter((p) => !SAMPLE_DEVICE_IDS.has(p.deviceId))
+        : [],
+      clicks: Array.isArray(parsed.clicks)
+        ? parsed.clicks.filter((c) => !SAMPLE_DEVICE_IDS.has(c.deviceId))
+        : [],
+      gtmEvents: Array.isArray(parsed.gtmEvents)
+        ? parsed.gtmEvents.filter((g) => !g.id.startsWith('gtm_s'))
+        : [],
     }
   } catch {
     return emptyStore()
@@ -493,158 +509,6 @@ export async function fetchAnalyticsFromMongo(): Promise<{
   } catch {
     return { store: getAnalyticsStore(), source: 'local' }
   }
-}
-
-export function seedSampleAnalytics() {
-  const now = Date.now()
-  const hoursAgo = (h: number) => new Date(now - h * 3600 * 1000).toISOString()
-  const minsAgo = (m: number) => new Date(now - m * 60 * 1000).toISOString()
-
-  const sampleStore: AnalyticsStore = {
-    visitors: [
-      {
-        deviceId: 'dev_9f4a21c8e3b0',
-        firstSeen: hoursAgo(38),
-        lastSeen: minsAgo(6),
-        totalVisits: 4,
-        totalDurationSec: 468,
-        totalClicks: 11,
-        deviceType: 'Desktop',
-        browser: 'Chrome',
-        os: 'Windows',
-        screen: '1920×1080',
-        language: 'en-IN',
-        timezone: 'Asia/Kolkata',
-        referrer: 'linkedin.com',
-        lastPage: '/projects',
-      },
-      {
-        deviceId: 'dev_3c7b88d1a912',
-        firstSeen: hoursAgo(26),
-        lastSeen: minsAgo(42),
-        totalVisits: 2,
-        totalDurationSec: 295,
-        totalClicks: 7,
-        deviceType: 'Mobile',
-        browser: 'Safari',
-        os: 'iOS',
-        screen: '390×844',
-        language: 'en-US',
-        timezone: 'Asia/Kolkata',
-        referrer: 'github.com',
-        lastPage: '/contact',
-      },
-      {
-        deviceId: 'dev_7a1e55f0d421',
-        firstSeen: hoursAgo(14),
-        lastSeen: hoursAgo(2),
-        totalVisits: 3,
-        totalDurationSec: 342,
-        totalClicks: 9,
-        deviceType: 'Desktop',
-        browser: 'Edge',
-        os: 'Windows',
-        screen: '1536×864',
-        language: 'en-IN',
-        timezone: 'Asia/Kolkata',
-        referrer: 'google.com',
-        lastPage: '/about',
-      },
-      {
-        deviceId: 'dev_5b2d90a7c188',
-        firstSeen: hoursAgo(9),
-        lastSeen: hoursAgo(1),
-        totalVisits: 1,
-        totalDurationSec: 184,
-        totalClicks: 5,
-        deviceType: 'Tablet',
-        browser: 'Chrome',
-        os: 'Android',
-        screen: '820×1180',
-        language: 'en-GB',
-        timezone: 'Europe/London',
-        referrer: 'Direct',
-        lastPage: '/services',
-      },
-      {
-        deviceId: 'dev_1e8c44b2f609',
-        firstSeen: hoursAgo(4),
-        lastSeen: minsAgo(19),
-        totalVisits: 2,
-        totalDurationSec: 256,
-        totalClicks: 6,
-        deviceType: 'Desktop',
-        browser: 'Firefox',
-        os: 'macOS',
-        screen: '1440×900',
-        language: 'en-US',
-        timezone: 'America/New_York',
-        referrer: 'instagram.com',
-        lastPage: '/projects',
-      },
-    ],
-    pageViews: [
-      { id: 'pv_s1', deviceId: 'dev_9f4a21c8e3b0', sessionId: 'ses_a1', path: '/', pageTitle: 'Home', enteredAt: minsAgo(25), durationSec: 64 },
-      { id: 'pv_s2', deviceId: 'dev_9f4a21c8e3b0', sessionId: 'ses_a1', path: '/projects', pageTitle: 'Projects', enteredAt: minsAgo(18), durationSec: 142 },
-      { id: 'pv_s3', deviceId: 'dev_3c7b88d1a912', sessionId: 'ses_b1', path: '/', pageTitle: 'Home', enteredAt: minsAgo(55), durationSec: 48 },
-      { id: 'pv_s4', deviceId: 'dev_3c7b88d1a912', sessionId: 'ses_b1', path: '/about', pageTitle: 'About', enteredAt: minsAgo(50), durationSec: 96 },
-      { id: 'pv_s5', deviceId: 'dev_3c7b88d1a912', sessionId: 'ses_b1', path: '/contact', pageTitle: 'Contact', enteredAt: minsAgo(44), durationSec: 78 },
-      { id: 'pv_s6', deviceId: 'dev_7a1e55f0d421', sessionId: 'ses_c1', path: '/', pageTitle: 'Home', enteredAt: hoursAgo(2), durationSec: 52 },
-      { id: 'pv_s7', deviceId: 'dev_7a1e55f0d421', sessionId: 'ses_c1', path: '/services', pageTitle: 'Services', enteredAt: hoursAgo(2), durationSec: 118 },
-      { id: 'pv_s8', deviceId: 'dev_7a1e55f0d421', sessionId: 'ses_c1', path: '/about', pageTitle: 'About', enteredAt: hoursAgo(2), durationSec: 84 },
-      { id: 'pv_s9', deviceId: 'dev_5b2d90a7c188', sessionId: 'ses_d1', path: '/', pageTitle: 'Home', enteredAt: hoursAgo(1), durationSec: 41 },
-      { id: 'pv_s10', deviceId: 'dev_5b2d90a7c188', sessionId: 'ses_d1', path: '/services', pageTitle: 'Services', enteredAt: hoursAgo(1), durationSec: 109 },
-      { id: 'pv_s11', deviceId: 'dev_1e8c44b2f609', sessionId: 'ses_e1', path: '/', pageTitle: 'Home', enteredAt: minsAgo(32), durationSec: 58 },
-      { id: 'pv_s12', deviceId: 'dev_1e8c44b2f609', sessionId: 'ses_e1', path: '/projects', pageTitle: 'Projects', enteredAt: minsAgo(22), durationSec: 165 },
-      { id: 'pv_s13', deviceId: 'dev_9f4a21c8e3b0', sessionId: 'ses_a2', path: '/contact', pageTitle: 'Contact', enteredAt: hoursAgo(5), durationSec: 92 },
-    ],
-    clicks: [
-      { id: 'clk_s1', deviceId: 'dev_9f4a21c8e3b0', sessionId: 'ses_a1', path: '/', label: 'View My Work', elementType: 'link', target: '/projects', timestamp: minsAgo(20) },
-      { id: 'clk_s2', deviceId: 'dev_9f4a21c8e3b0', sessionId: 'ses_a1', path: '/projects', label: 'Live Demo', elementType: 'link', target: 'https://github.com/chavdaamit1011-svg', timestamp: minsAgo(15) },
-      { id: 'clk_s3', deviceId: 'dev_3c7b88d1a912', sessionId: 'ses_b1', path: '/', label: 'Download Resume', elementType: 'download', target: 'Amit_Chavda_Resume.pdf', timestamp: minsAgo(53) },
-      { id: 'clk_s4', deviceId: 'dev_3c7b88d1a912', sessionId: 'ses_b1', path: '/contact', label: 'Contact Me', elementType: 'button', target: '/contact', timestamp: minsAgo(43) },
-      { id: 'clk_s5', deviceId: 'dev_7a1e55f0d421', sessionId: 'ses_c1', path: '/', label: 'GitHub', elementType: 'link', target: 'https://github.com/chavdaamit1011-svg', timestamp: hoursAgo(2) },
-      { id: 'clk_s6', deviceId: 'dev_7a1e55f0d421', sessionId: 'ses_c1', path: '/services', label: 'Services', elementType: 'nav', target: '/services', timestamp: hoursAgo(2) },
-      { id: 'clk_s7', deviceId: 'dev_5b2d90a7c188', sessionId: 'ses_d1', path: '/', label: 'View My Work', elementType: 'link', target: '/projects', timestamp: hoursAgo(1) },
-      { id: 'clk_s8', deviceId: 'dev_1e8c44b2f609', sessionId: 'ses_e1', path: '/', label: 'Download Resume', elementType: 'download', target: 'Amit_Chavda_Resume.pdf', timestamp: minsAgo(28) },
-      { id: 'clk_s9', deviceId: 'dev_1e8c44b2f609', sessionId: 'ses_e1', path: '/projects', label: 'LinkedIn', elementType: 'link', target: 'https://www.linkedin.com', timestamp: minsAgo(19) },
-      { id: 'clk_s10', deviceId: 'dev_9f4a21c8e3b0', sessionId: 'ses_a2', path: '/projects', label: 'View My Work', elementType: 'link', target: '/projects', timestamp: hoursAgo(5) },
-    ],
-    gtmEvents: [
-      { id: 'gtm_s1', event: 'page_view', timestamp: minsAgo(18), payload: { gtm_id: getGtmId(), page_path: '/projects', device_id: 'dev_9f4a21c8e3b0' } },
-      { id: 'gtm_s2', event: 'button_click', timestamp: minsAgo(15), payload: { gtm_id: getGtmId(), button_label: 'Live Demo', page_path: '/projects', device_id: 'dev_9f4a21c8e3b0' } },
-      { id: 'gtm_s3', event: 'page_engagement', timestamp: minsAgo(12), payload: { gtm_id: getGtmId(), page_path: '/projects', duration_seconds: 142, device_id: 'dev_9f4a21c8e3b0' } },
-    ],
-  }
-
-  const current = getAnalyticsStore()
-  const existingDeviceIds = new Set(current.visitors.map((v) => v.deviceId))
-  const mergedVisitors = [
-    ...current.visitors,
-    ...sampleStore.visitors.filter((v) => !existingDeviceIds.has(v.deviceId)),
-  ]
-  const existingPvIds = new Set(current.pageViews.map((p) => p.id))
-  const mergedPvs = [
-    ...current.pageViews,
-    ...sampleStore.pageViews.filter((p) => !existingPvIds.has(p.id)),
-  ]
-  const existingClkIds = new Set(current.clicks.map((c) => c.id))
-  const mergedClicks = [
-    ...current.clicks,
-    ...sampleStore.clicks.filter((c) => !existingClkIds.has(c.id)),
-  ]
-  const existingGtmIds = new Set(current.gtmEvents.map((g) => g.id))
-  const mergedGtm = [
-    ...current.gtmEvents,
-    ...sampleStore.gtmEvents.filter((g) => !existingGtmIds.has(g.id)),
-  ]
-
-  saveStore({
-    visitors: mergedVisitors,
-    pageViews: mergedPvs,
-    clicks: mergedClicks,
-    gtmEvents: mergedGtm,
-  })
 }
 
 export function formatDuration(seconds: number): string {

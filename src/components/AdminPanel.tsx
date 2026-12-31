@@ -13,16 +13,20 @@ import {
   ArrowLeft,
   Download,
   Trash2,
-  Sparkles,
   Unlock,
+  LogOut,
   Search,
   CheckCircle2,
   Copy,
   Check,
   Globe,
   ShieldCheck,
-  Database,
   ChevronRight,
+  FolderGit2,
+  Code2,
+  Award,
+  Briefcase,
+  GraduationCap,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -37,7 +41,6 @@ import {
   getAnalyticsStore,
   fetchAnalyticsFromMongo,
   clearAnalyticsStore,
-  seedSampleAnalytics,
   exportAnalyticsJSON,
   formatDuration,
   formatRelativeTime,
@@ -47,8 +50,63 @@ import {
 import MotionButton from './MotionButton'
 import ActivityTrendChart from './ActivityTrendChart'
 import VisitorJourneyModal from './VisitorJourneyModal'
+import AdminContentManager from './AdminContentManager'
+import LiquidBubbles from './LiquidBubbles'
+import {
+  getContentStore,
+  saveContentSection,
+  fetchContentFromMongo,
+  type ContentSectionKey,
+  type PortfolioContentStore,
+} from '../utils/portfolioContent'
 import logoAmit from '../assets/logoAmit.png'
 import '../styles/admin.css'
+
+type AdminTab = 'analytics' | ContentSectionKey
+
+const ADMIN_TABS: {
+  id: AdminTab
+  label: string
+  subtitle: string
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>
+}[] = [
+  {
+    id: 'analytics',
+    label: 'Analytics',
+    subtitle: 'Click any visitor row to view their full page-to-page journey & button clicks',
+    icon: BarChart3,
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    subtitle: 'Add, edit or remove portfolio projects with images & links',
+    icon: FolderGit2,
+  },
+  {
+    id: 'skills',
+    label: 'Skills',
+    subtitle: 'Manage technical skills, categories & proficiency levels',
+    icon: Code2,
+  },
+  {
+    id: 'certificates',
+    label: 'Certificates',
+    subtitle: 'Add certificates with issuer details & certificate image or logo',
+    icon: Award,
+  },
+  {
+    id: 'experience',
+    label: 'Experience',
+    subtitle: 'Manage work experience entries with company logos',
+    icon: Briefcase,
+  },
+  {
+    id: 'education',
+    label: 'Education',
+    subtitle: 'Manage degrees, colleges & institution logos',
+    icon: GraduationCap,
+  },
+]
 
 const ADMIN_PIN = 'admin123'
 const AUTH_SESSION_KEY = 'portfolio_admin_unlocked'
@@ -68,8 +126,9 @@ export default function AdminPanel() {
   const [pinInput, setPinInput] = useState('')
   const [pinError, setPinError] = useState('')
 
+  const [activeTab, setActiveTab] = useState<AdminTab>('analytics')
+  const [content, setContent] = useState<PortfolioContentStore>(() => getContentStore())
   const [store, setStore] = useState<AnalyticsStore>(() => getAnalyticsStore())
-  const [dataSource, setDataSource] = useState<'mongodb' | 'local'>('local')
   const [selectedVisitor, setSelectedVisitor] = useState<VisitorRecord | null>(null)
   const [visitorSearch, setVisitorSearch] = useState('')
   const [clickSearch, setClickSearch] = useState('')
@@ -89,7 +148,6 @@ export default function AdminPanel() {
     const sync = async () => {
       const result = await fetchAnalyticsFromMongo()
       if (!active) return
-      setDataSource(result.source)
       setStore(result.store)
     }
 
@@ -106,6 +164,25 @@ export default function AdminPanel() {
       window.clearInterval(interval)
     }
   }, [])
+
+  // Sync CMS content from MongoDB on mount
+  useEffect(() => {
+    let active = true
+    fetchContentFromMongo().then((data) => {
+      if (active) setContent(data)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleContentUpdate = <K extends ContentSectionKey>(
+    section: K,
+    items: PortfolioContentStore[K]
+  ) => {
+    saveContentSection(section, items)
+    setContent((prev) => ({ ...prev, [section]: items }))
+  }
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault()
@@ -215,44 +292,76 @@ export default function AdminPanel() {
     )
   }, [store.clicks, clickSearch])
 
-  // LOCK SCREEN
+  // SPATIAL UI LOGIN SCREEN WITH INTERACTIVE LIQUID WATER BUBBLES
   if (!unlocked) {
     return (
-      <div className="admin-shell d-flex align-items-center justify-content-center p-3">
-        <motion.div
-          className="admin-orb"
-          style={{ width: 340, height: 340, background: '#bfdbfe', top: '8%', left: '10%' }}
-          animate={{ y: [0, 18, 0], x: [0, 10, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <motion.div
-          className="admin-orb"
-          style={{ width: 300, height: 300, background: '#ddd6fe', bottom: '10%', right: '10%' }}
-          animate={{ y: [0, -16, 0], x: [0, -12, 0] }}
-          transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-        />
+      <div
+        className="admin-shell admin-login-mode d-flex align-items-center justify-content-center p-3 position-relative overflow-hidden"
+        style={{
+          minHeight: '100vh',
+          perspective: 1200,
+          background:
+            'radial-gradient(circle at 20% 20%, rgba(191, 219, 254, 0.65) 0%, transparent 45%), radial-gradient(circle at 82% 24%, rgba(221, 214, 254, 0.58) 0%, transparent 42%), radial-gradient(circle at 50% 88%, rgba(186, 230, 253, 0.52) 0%, transparent 48%), linear-gradient(145deg, #f8fbff 0%, #eef3fb 50%, #f5f7fd 100%)',
+        }}
+      >
+        <LiquidBubbles />
 
+        {/* Floating Spatial Glass Login Card */}
         <motion.div
-          initial={{ opacity: 0, y: 24, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="clay-card p-4 p-md-5 position-relative z-1"
-          style={{ width: '100%', maxWidth: 430 }}
+          initial={{ opacity: 0, y: 28, scale: 0.94, rotateX: 8 }}
+          animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          whileHover={{ y: -4 }}
+          className="position-relative z-1 p-4 p-md-5"
+          style={{
+            width: '100%',
+            maxWidth: 440,
+            borderRadius: 34,
+            background: 'rgba(255, 255, 255, 0.58)',
+            backdropFilter: 'blur(28px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+            border: '1px solid rgba(255, 255, 255, 0.9)',
+            boxShadow:
+              '0 30px 70px -20px rgba(15, 23, 42, 0.14), 0 10px 28px -12px rgba(37, 99, 235, 0.12), inset 0 2px 1px rgba(255, 255, 255, 1), inset 0 -1px 0 rgba(255, 255, 255, 0.4)',
+          }}
         >
           <div className="d-flex align-items-center justify-content-between mb-4">
-            <div className="admin-logo-box">
-              <img src={logoAmit} alt="Amit Chavda Logo" className="admin-logo-img" style={{ height: 64 }} />
+            <div className="admin-brand-row mb-0 pb-0 border-0" style={{ padding: 0 }}>
+              <div className="admin-logo-box">
+                <img src={logoAmit} alt="Amit Chavda Logo" className="admin-logo-img" />
+              </div>
+              <div className="d-flex flex-column justify-content-center">
+                <div className="admin-brand-name">Chavda Amit</div>
+                <div
+                  style={{
+                    fontSize: '0.66rem',
+                    color: '#64748b',
+                    fontWeight: 600,
+                    letterSpacing: '0.09em',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  Admin Panel
+                </div>
+              </div>
             </div>
-            <span className="clay-badge" style={{ background: '#eff6ff', color: '#1d4ed8' }}>
-              <ShieldCheck size={14} /> Admin Panel
+            <span
+              className="clay-badge"
+              style={{
+                background: 'rgba(255,255,255,0.75)',
+                color: '#1d4ed8',
+                border: '1px solid rgba(255,255,255,0.9)',
+              }}
+            >
+              <ShieldCheck size={14} /> Secure
             </span>
           </div>
 
-          <h2 className="fw-bold mb-1" style={{ fontSize: '1.65rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
-            Admin Studio
+          <h2 className="fw-bold mb-1" style={{ fontSize: '1.55rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
+            Welcome Back
           </h2>
-          <p className="mb-4" style={{ color: '#64748b', fontSize: '0.92rem' }}>
-            Enter your access PIN to view live portfolio visitors, user journeys, page duration &amp; button clicks.
+          <p className="mb-4" style={{ color: '#475569', fontSize: '0.9rem' }}>
+            Enter your access PIN to open your portfolio analytics &amp; content studio.
           </p>
 
           <form onSubmit={handleUnlock} className="d-flex flex-column gap-3">
@@ -268,7 +377,16 @@ export default function AdminPanel() {
                   if (pinError) setPinError('')
                 }}
                 placeholder="Enter PIN (admin123)"
-                className="clay-input w-100 px-3 py-3"
+                className="w-100 px-4 py-3"
+                style={{
+                  borderRadius: 999,
+                  background: 'rgba(255, 255, 255, 0.72)',
+                  border: '1px solid rgba(255, 255, 255, 0.95)',
+                  color: '#0f172a',
+                  outline: 'none',
+                  boxShadow:
+                    'inset 0 2px 8px rgba(148, 163, 184, 0.16), 0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+                }}
                 autoFocus
               />
               {pinError && (
@@ -279,23 +397,23 @@ export default function AdminPanel() {
             </div>
 
             <MotionButton type="submit" variant="primary" className="w-100 py-3">
-              <Unlock size={17} /> Unlock Analytics Dashboard
+              <Unlock size={17} /> Unlock Dashboard
             </MotionButton>
           </form>
 
           <div
             className="d-flex align-items-center justify-content-between mt-4 pt-3"
-            style={{ borderTop: '1px solid rgba(148,163,184,0.18)' }}
+            style={{ borderTop: '1px solid rgba(148,163,184,0.2)' }}
           >
             <span className="small" style={{ color: '#64748b' }}>
-              Demo PIN: <strong style={{ color: '#1e293b' }}>admin123</strong>
+              PIN: <strong style={{ color: '#1e293b' }}>admin123</strong>
             </span>
             <Link
               to="/"
               className="text-decoration-none small fw-semibold d-inline-flex align-items-center gap-1"
               style={{ color: '#2563eb' }}
             >
-              <ArrowLeft size={14} /> Portfolio
+              <ArrowLeft size={14} /> Back to Portfolio
             </Link>
           </div>
         </motion.div>
@@ -305,19 +423,8 @@ export default function AdminPanel() {
 
   return (
     <div className="admin-shell">
-      {/* Subtle pastel ambient orbs */}
-      <motion.div
-        className="admin-orb"
-        style={{ width: 380, height: 380, background: '#bfdbfe', top: -80, left: -80 }}
-        animate={{ y: [0, 20, 0] }}
-        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      <motion.div
-        className="admin-orb"
-        style={{ width: 340, height: 340, background: '#e0e7ff', top: '20%', right: -90 }}
-        animate={{ y: [0, -18, 0] }}
-        transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
-      />
+      {/* Same continuous interactive liquid bubbles floating behind the dashboard */}
+      <LiquidBubbles />
 
       {/* Toast Notification */}
       <AnimatePresence>
@@ -381,103 +488,120 @@ export default function AdminPanel() {
           </div>
 
           <nav className="admin-nav-list">
-            <motion.button
-              type="button"
-              whileHover={{ x: 2 }}
-              whileTap={{ scale: 0.98 }}
-              className="position-relative border-0 bg-transparent d-flex align-items-center gap-2 px-3 py-2 text-start flex-shrink-0 w-100"
-              style={{
-                borderRadius: 16,
-                cursor: 'pointer',
-                color: '#1d4ed8',
-                fontWeight: 700,
-                fontSize: '0.92rem',
-                whiteSpace: 'nowrap',
+            {ADMIN_TABS.map((tab) => {
+              const Icon = tab.icon
+              const isActive = activeTab === tab.id
+              return (
+                <motion.button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  whileHover={{ x: 2 }}
+                  whileTap={{ scale: 0.97 }}
+                  className="position-relative border-0 bg-transparent d-flex align-items-center gap-2 px-3 py-2 text-start flex-shrink-0 w-100"
+                  style={{
+                    borderRadius: 16,
+                    cursor: 'pointer',
+                    color: isActive ? '#1d4ed8' : '#475569',
+                    fontWeight: isActive ? 700 : 500,
+                    fontSize: '0.9rem',
+                    whiteSpace: 'nowrap',
+                    transition: 'color 0.2s ease',
+                  }}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="admin-active-tab-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 16,
+                        background: 'linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)',
+                        boxShadow:
+                          '0 10px 20px -10px rgba(37, 99, 235, 0.24), inset 0 2px 3px rgba(255,255,255,0.95)',
+                        zIndex: 0,
+                      }}
+                    />
+                  )}
+                  <span className="position-relative z-1 d-inline-flex align-items-center gap-2">
+                    <Icon size={18} strokeWidth={isActive ? 2.4 : 2} />
+                    <span>{tab.label}</span>
+                  </span>
+                </motion.button>
+              )
+            })}
+          </nav>
+
+          {/* Logout Button */}
+          <div
+            className="mt-auto pt-3 d-none d-lg-block"
+            style={{ borderTop: '1px solid rgba(148,163,184,0.16)' }}
+          >
+            <MotionButton
+              variant="danger"
+              className="w-100 justify-content-center"
+              onClick={() => {
+                sessionStorage.removeItem(AUTH_SESSION_KEY)
+                setUnlocked(false)
+                setPinInput('')
+                setSelectedVisitor(null)
               }}
             >
-              <span
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  borderRadius: 16,
-                  background: 'linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)',
-                  boxShadow:
-                    '0 10px 20px -10px rgba(37, 99, 235, 0.24), inset 0 2px 3px rgba(255,255,255,0.95)',
-                  zIndex: 0,
-                }}
-              />
-              <span className="position-relative z-1 d-inline-flex align-items-center gap-2">
-                <BarChart3 size={18} strokeWidth={2.4} />
-                <span>Analytics</span>
-              </span>
-            </motion.button>
-          </nav>
+              <LogOut size={16} /> Logout
+            </MotionButton>
+          </div>
         </aside>
 
         {/* FULLSCREEN UNIFIED ANALYTICS CONTENT */}
         <main className="admin-main">
           {/* FIXED GLASS TOP HEADER */}
           <header className="glass-panel admin-header-fixed p-3 px-md-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div className="d-flex align-items-center gap-3">
-              <div>
-                <h1 className="fw-bold mb-0" style={{ fontSize: '1.32rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
-                  Analytics
-                </h1>
-                <p className="mb-0 small d-none d-sm-block" style={{ color: '#64748b' }}>
-                  Click any visitor row to view their full page-to-page journey &amp; button clicks
-                </p>
-              </div>
-              <span
-                className="clay-badge"
-                style={{
-                  background: dataSource === 'mongodb' ? '#dcfce7' : '#eff6ff',
-                  color: dataSource === 'mongodb' ? '#15803d' : '#1d4ed8',
-                }}
-              >
-                <Database size={12} />
-                {dataSource === 'mongodb' ? 'MongoDB Connected' : 'Local Mode'}
-              </span>
+            <div>
+              <h1 className="fw-bold mb-0" style={{ fontSize: '1.32rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
+                {ADMIN_TABS.find((t) => t.id === activeTab)?.label}
+              </h1>
+              <p className="mb-0 small d-none d-sm-block" style={{ color: '#64748b' }}>
+                {ADMIN_TABS.find((t) => t.id === activeTab)?.subtitle}
+              </p>
             </div>
 
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <MotionButton
-                onClick={() => {
-                  seedSampleAnalytics()
-                  setStore(getAnalyticsStore())
-                  showToast('Demo visitor data loaded')
-                }}
-              >
-                <Sparkles size={15} /> Demo Data
-              </MotionButton>
-              <MotionButton onClick={() => exportAnalyticsJSON()}>
-                <Download size={15} /> Export
-              </MotionButton>
-              <MotionButton
-                variant="danger"
-                onClick={() => {
-                  clearAnalyticsStore()
-                  setStore(getAnalyticsStore())
-                  setSelectedVisitor(null)
-                  showToast('Analytics data cleared')
-                }}
-              >
-                <Trash2 size={15} /> Clear
-              </MotionButton>
-              <Link to="/" className="d-lg-none text-decoration-none">
-                <MotionButton>
-                  <ArrowLeft size={15} />
+            {activeTab === 'analytics' && (
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <MotionButton onClick={() => exportAnalyticsJSON()}>
+                  <Download size={15} /> Export
                 </MotionButton>
-              </Link>
-            </div>
+                <MotionButton
+                  variant="danger"
+                  onClick={() => {
+                    clearAnalyticsStore()
+                    setStore(getAnalyticsStore())
+                    setSelectedVisitor(null)
+                    showToast('Analytics data cleared')
+                  }}
+                >
+                  <Trash2 size={15} /> Clear
+                </MotionButton>
+                <Link to="/" className="d-lg-none text-decoration-none">
+                  <MotionButton>
+                    <ArrowLeft size={15} />
+                  </MotionButton>
+                </Link>
+              </div>
+            )}
           </header>
 
-          {/* UNIFIED ANALYTICS BODY */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className="d-flex flex-column gap-4"
-          >
+          {/* TAB CONTENT */}
+          <AnimatePresence mode="wait">
+            {activeTab === 'analytics' ? (
+              <motion.div
+                key="analytics-tab"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="d-flex flex-column gap-4"
+              >
             {/* 1. KPI CARDS */}
             <div className="row g-3">
               {[
@@ -912,7 +1036,17 @@ export default function AdminPanel() {
                 </div>
               </div>
             </div>
-          </motion.div>
+              </motion.div>
+            ) : (
+              <AdminContentManager
+                key={activeTab}
+                section={activeTab}
+                content={content}
+                onUpdate={handleContentUpdate}
+                onToast={showToast}
+              />
+            )}
+          </AnimatePresence>
         </main>
       </div>
     </div>
