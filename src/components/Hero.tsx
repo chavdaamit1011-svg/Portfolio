@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import SEO from './SEO'
-import MagneticButton from './MagneticButton'
 import EyeFollowButton from './EyeFollowButton'
-import resumePdf from '../assets/Amit-1.pdf.pdf'
+import { useActiveResume } from '../utils/resumeStore'
 
 const phrases = [
-  'Full Stack Web Developer',
-  'Best Next.js & React Expert',
-  'Freelance Web Developer',
-  'MERN Stack Developer',
+  'Full-Stack Web Developer',
+  'Next.js & React Developer',
+  'Custom Software Developer',
+  'Available for Freelancing Work',
 ]
 
 export default function Hero() {
+  const activeResume = useActiveResume()
   const [text, setText] = useState('')
   const [phraseIndex, setPhraseIndex] = useState(0)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -80,58 +80,42 @@ export default function Hero() {
           MERN Stack & Full Stack Web Developer based in Ahmedabad, Gujarat. Building high-performance React.js, Next.js, Node.js, and AI-driven web applications.
         </p>
 
-        {/* Perfectly Balanced Symmetrical Center Aligned Buttons Trio with Glossy Black Venom Magnetic Effect */}
+        {/* Perfectly Balanced Symmetrical Center Aligned Buttons Trio */}
         <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mt-3 mb-4 w-100 mx-auto">
-          <MagneticButton strength={0.22} blobColor="#0a0b0e">
-            <Link
-              to="/projects"
-              data-track="Hero - View My Work"
-              className="rounded-pill px-4 py-3 fs-6 fw-semibold position-relative z-2 d-inline-flex align-items-center justify-content-center text-white text-decoration-none"
-              style={{
-                minWidth: '165px',
-                background: 'linear-gradient(180deg, #2b2f38 0%, #0d0f13 48%, #020304 100%)',
-                border: '1px solid rgba(255,255,255,0.18)',
-                boxShadow: '0 14px 28px -8px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.32), inset 0 -4px 8px rgba(0,0,0,0.6)',
-              }}
-            >
-              View My Work
-            </Link>
-          </MagneticButton>
-          <MagneticButton strength={0.22} blobColor="#0a0b0e">
-            <EyeFollowButton
-              to="/contact"
-              text="Contact Me"
-              dataTrack="Hero - Contact Me"
-              buttonColor="linear-gradient(180deg, #2b2f38 0%, #0d0f13 48%, #020304 100%)"
-              textColor="#ffffff"
-              eyeColor="#ffffff"
-              pupilColor="#0a0b0e"
-              eyeCount={2}
-              eyeSize={28}
-              pupilSize={11}
-              eyeGap={4}
-              range={6}
-              blinking
-            />
-          </MagneticButton>
-          <MagneticButton strength={0.22} blobColor="#0a0b0e" className="d-none d-md-inline-flex">
-            <a
-              href={resumePdf}
-              download="Amit_Chavda_Resume.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-track="Hero - Download Resume"
-              className="rounded-pill px-4 py-3 fs-6 fw-semibold position-relative z-2 d-inline-flex align-items-center justify-content-center gap-2 text-white text-decoration-none"
-              style={{
-                minWidth: '185px',
-                background: 'linear-gradient(180deg, #2b2f38 0%, #0d0f13 48%, #020304 100%)',
-                border: '1px solid rgba(255,255,255,0.18)',
-                boxShadow: '0 14px 28px -8px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.32), inset 0 -4px 8px rgba(0,0,0,0.6)',
-              }}
-            >
-              <i className="bi bi-download"></i> Download Resume
-            </a>
-          </MagneticButton>
+          <Link
+            to="/projects"
+            data-track="Hero - View My Work"
+            className="btn btn-cyan hero-liquid-btn rounded-pill px-4 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center"
+            style={{ width: '235px', height: '54px', maxWidth: '100%', whiteSpace: 'nowrap' }}
+          >
+            View My Work
+          </Link>
+          <EyeFollowButton
+            to="/contact"
+            text="Contact Me"
+            dataTrack="Hero - Contact Me"
+            buttonColor="#0a0b0e"
+            textColor="#ffffff"
+            eyeColor="#ffffff"
+            pupilColor="#0a0b0e"
+            eyeCount={2}
+            eyeSize={28}
+            pupilSize={11}
+            eyeGap={4}
+            range={6}
+            blinking
+          />
+          <a
+            href={activeResume.fileUrl}
+            download={activeResume.fileName}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-track="Hero - Download Resume"
+            className="btn btn-cyan hero-liquid-btn rounded-pill px-4 fs-6 position-relative z-2 d-none d-md-inline-flex align-items-center justify-content-center gap-2 text-decoration-none"
+            style={{ width: '235px', height: '54px', maxWidth: '100%', whiteSpace: 'nowrap' }}
+          >
+            <i className="bi bi-download"></i> Download Resume
+          </a>
         </div>
 
         {/* Hero Social Icon Bar */}

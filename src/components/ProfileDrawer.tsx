@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import heroImg from '../assets/amit.jpeg'
 import coverVideo from '../assets/ya_Wide_Banner_Lan.mp4'
-import resumePdf from '../assets/Amit-1.pdf.pdf'
+import { useActiveResume } from '../utils/resumeStore'
 
 interface ProfileDrawerProps {
   isOpen: boolean
@@ -9,6 +9,7 @@ interface ProfileDrawerProps {
 }
 
 export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
+  const activeResume = useActiveResume()
   const [shouldRender, setShouldRender] = useState(false)
   const [isClosing, setIsClosing] = useState(false)
   const scrollPositionRef = useRef(0)
@@ -293,8 +294,8 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
             {/* 6. PRIMARY RESUME DOWNLOAD BUTTON */}
             <div>
               <a
-                href={resumePdf}
-                download="Amit_Chavda_Resume.pdf"
+                href={activeResume.fileUrl}
+                download={activeResume.fileName}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-cyan rounded-pill py-2.5 px-4 fs-6 w-100 d-flex align-items-center justify-content-center gap-2 fw-semibold shadow-sm text-decoration-none"

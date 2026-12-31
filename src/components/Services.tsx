@@ -16,9 +16,14 @@ export default function Services() {
       description: 'Creating modern, responsive, and user-friendly websites with latest technologies and high performance.',
     },
     {
-      icon: 'bi-grid-1x2-fill',
-      title: 'App Development',
-      description: 'Building full-stack web applications and interactive digital products with MERN stack and Next.js.',
+      icon: 'bi-robot',
+      title: 'Custom AI Integration',
+      description: 'Training and integrating custom AI assistants on your software and business data so users get instant, accurate answers inside your platform.',
+    },
+    {
+      icon: 'bi-cpu-fill',
+      title: 'Custom Software Development',
+      description: 'Architecting tailored business software, admin dashboards, and scalable full-stack systems built around your exact workflow.',
     },
     {
       icon: 'bi-palette',
@@ -29,11 +34,6 @@ export default function Services() {
       icon: 'bi-database-gear',
       title: 'Backend Development',
       description: 'Developing robust server-side applications, RESTful APIs, and database architecture with Node.js, Express, and MongoDB.',
-    },
-    {
-      icon: 'bi-robot',
-      title: 'Custom AI Chatbot Integration',
-      description: 'Building intelligent AI chatbots trained on your business documents & data to deliver automated 24/7 customer support.',
     },
   ]
 

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import logoAmit from '../assets/logoAmit.png'
-import resumePdf from '../assets/Amit-1.pdf.pdf'
+import { useActiveResume } from '../utils/resumeStore'
 import ProfileDrawer from './ProfileDrawer'
 
 interface NavbarProps {
@@ -11,6 +11,7 @@ interface NavbarProps {
 }
 
 export default function Navbar({ theme, toggleTheme }: NavbarProps) {
+  const activeResume = useActiveResume()
   const location = useLocation()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
@@ -296,8 +297,8 @@ export default function Navbar({ theme, toggleTheme }: NavbarProps) {
                 </NavLink>
 
                 <a
-                  href={resumePdf}
-                  download="Amit_Chavda_Resume.pdf"
+                  href={activeResume.fileUrl}
+                  download={activeResume.fileName}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={closeMobileMenu}

@@ -135,18 +135,18 @@ export default function EyeFollowButton({
       whileHover={{ y: -2, scale: 1.03 }}
       whileTap={{ scale: 0.96, y: 0 }}
       transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-      className={`d-inline-flex align-items-center justify-content-between rounded-pill ${className}`}
+      className={`hero-liquid-btn hero-liquid-btn-dark d-inline-flex align-items-center justify-content-center rounded-pill ${className}`}
       style={{
         background: buttonColor,
         color: textColor,
-        padding: '10px 10px 10px 24px',
-        gap: 14,
+        width: 235,
+        height: 54,
+        padding: '0 14px 0 24px',
+        gap: 12,
         fontWeight: 600,
-        fontSize: '1rem',
+        fontSize: '0.98rem',
         lineHeight: 1,
         border: '1px solid rgba(255,255,255,0.16)',
-        boxShadow:
-          '0 14px 28px -8px rgba(0, 0, 0, 0.36), inset 0 1px 1px rgba(255,255,255,0.18)',
         textDecoration: 'none',
         cursor: 'pointer',
       }}

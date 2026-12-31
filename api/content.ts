@@ -33,7 +33,7 @@ async function parseBody(req: VercelRequest): Promise<Record<string, unknown>> {
   })
 }
 
-const ALLOWED_SECTIONS = ['projects', 'skills', 'certificates', 'experience', 'education'] as const
+const ALLOWED_SECTIONS = ['projects', 'skills', 'certificates', 'experience', 'education', 'resume'] as const
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {

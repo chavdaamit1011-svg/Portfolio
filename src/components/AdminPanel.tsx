@@ -27,6 +27,7 @@ import {
   Award,
   Briefcase,
   GraduationCap,
+  FileText,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -51,6 +52,7 @@ import MotionButton from './MotionButton'
 import ActivityTrendChart from './ActivityTrendChart'
 import VisitorJourneyModal from './VisitorJourneyModal'
 import AdminContentManager from './AdminContentManager'
+import AdminResumeManager from './AdminResumeManager'
 import LiquidBubbles from './LiquidBubbles'
 import {
   getContentStore,
@@ -62,7 +64,7 @@ import {
 import logoAmit from '../assets/logoAmit.png'
 import '../styles/admin.css'
 
-type AdminTab = 'analytics' | ContentSectionKey
+type AdminTab = 'analytics' | ContentSectionKey | 'resume'
 
 const ADMIN_TABS: {
   id: AdminTab
@@ -105,6 +107,12 @@ const ADMIN_TABS: {
     label: 'Education',
     subtitle: 'Manage degrees, colleges & institution logos',
     icon: GraduationCap,
+  },
+  {
+    id: 'resume',
+    label: 'Resume',
+    subtitle: 'Upload or link the PDF downloaded across your portfolio',
+    icon: FileText,
   },
 ]
 
@@ -1037,6 +1045,8 @@ export default function AdminPanel() {
               </div>
             </div>
               </motion.div>
+            ) : activeTab === 'resume' ? (
+              <AdminResumeManager key="resume" onToast={showToast} />
             ) : (
               <AdminContentManager
                 key={activeTab}

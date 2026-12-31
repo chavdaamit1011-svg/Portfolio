@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import SEO from './SEO'
 import ScrollReveal from './ScrollReveal'
+import BorderGlow from './BorderGlow'
 
 export default function Contact() {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' })
@@ -77,41 +78,68 @@ export default function Contact() {
           <ScrollReveal delay={0.08} className="col-lg-5 mb-4 mb-lg-0">
             <div className="d-flex flex-column gap-3 mb-4">
               {/* Location Card */}
-              <div className="custom-card p-3 d-flex align-items-center gap-3">
-                <div className="contact-icon-wrapper rounded-circle d-flex align-items-center justify-content-center text-primary bg-primary bg-opacity-10">
-                  <i className="bi bi-geo-alt-fill fs-5"></i>
+              <BorderGlow
+                className="p-3"
+                borderRadius={16}
+                edgeSensitivity={30}
+                glowRadius={30}
+                glowIntensity={1.1}
+                colors={['#00d2ff', '#a855f7', '#38bdf8']}
+              >
+                <div className="d-flex align-items-center gap-3">
+                  <div className="contact-icon-wrapper rounded-circle d-flex align-items-center justify-content-center text-primary bg-primary bg-opacity-10">
+                    <i className="bi bi-geo-alt-fill fs-5"></i>
+                  </div>
+                  <div>
+                    <h5 className="fs-6 fw-bold text-custom-heading mb-1">Location</h5>
+                    <p className="text-custom-muted small mb-0">Naroda, Ahmedabad, Gujarat - 382340</p>
+                  </div>
                 </div>
-                <div>
-                  <h5 className="fs-6 fw-bold text-custom-heading mb-1">Location</h5>
-                  <p className="text-custom-muted small mb-0">Naroda, Ahmedabad, Gujarat - 382340</p>
-                </div>
-              </div>
+              </BorderGlow>
 
               {/* Email Card */}
-              <div className="custom-card p-3 d-flex align-items-center gap-3">
-                <div className="contact-icon-wrapper rounded-circle d-flex align-items-center justify-content-center text-primary bg-primary bg-opacity-10">
-                  <i className="bi bi-envelope-fill fs-5"></i>
+              <BorderGlow
+                className="p-3"
+                borderRadius={16}
+                edgeSensitivity={30}
+                glowRadius={30}
+                glowIntensity={1.1}
+                colors={['#00d2ff', '#a855f7', '#38bdf8']}
+              >
+                <div className="d-flex align-items-center gap-3">
+                  <div className="contact-icon-wrapper rounded-circle d-flex align-items-center justify-content-center text-primary bg-primary bg-opacity-10">
+                    <i className="bi bi-envelope-fill fs-5"></i>
+                  </div>
+                  <div>
+                    <h5 className="fs-6 fw-bold text-custom-heading mb-1">Email</h5>
+                    <a href="mailto:chavdaamit1011@gmail.com" className="text-custom-muted small text-decoration-none hover-white mb-0 text-break d-block">
+                      chavdaamit1011@gmail.com
+                    </a>
+                  </div>
                 </div>
-                <div>
-                  <h5 className="fs-6 fw-bold text-custom-heading mb-1">Email</h5>
-                  <a href="mailto:chavdaamit1011@gmail.com" className="text-custom-muted small text-decoration-none hover-white mb-0 text-break d-block">
-                    chavdaamit1011@gmail.com
-                  </a>
-                </div>
-              </div>
+              </BorderGlow>
 
               {/* Phone Card */}
-              <div className="custom-card p-3 d-flex align-items-center gap-3">
-                <div className="contact-icon-wrapper rounded-circle d-flex align-items-center justify-content-center text-primary bg-primary bg-opacity-10">
-                  <i className="bi bi-telephone-fill fs-5"></i>
+              <BorderGlow
+                className="p-3"
+                borderRadius={16}
+                edgeSensitivity={30}
+                glowRadius={30}
+                glowIntensity={1.1}
+                colors={['#00d2ff', '#a855f7', '#38bdf8']}
+              >
+                <div className="d-flex align-items-center gap-3">
+                  <div className="contact-icon-wrapper rounded-circle d-flex align-items-center justify-content-center text-primary bg-primary bg-opacity-10">
+                    <i className="bi bi-telephone-fill fs-5"></i>
+                  </div>
+                  <div>
+                    <h5 className="fs-6 fw-bold text-custom-heading mb-1">Phone</h5>
+                    <a href="tel:+919998320342" className="text-custom-muted small text-decoration-none hover-white mb-0">
+                      +91-9998320342
+                    </a>
+                  </div>
                 </div>
-                <div>
-                  <h5 className="fs-6 fw-bold text-custom-heading mb-1">Phone</h5>
-                  <a href="tel:+919998320342" className="text-custom-muted small text-decoration-none hover-white mb-0">
-                    +91-9998320342
-                  </a>
-                </div>
-              </div>
+              </BorderGlow>
             </div>
 
             {/* Social Links (GitHub, LinkedIn, Instagram, WhatsApp) */}
@@ -165,7 +193,14 @@ export default function Contact() {
 
           {/* Right Column: Compact Contact Form Card starting ALIGNED with Location Card */}
           <ScrollReveal delay={0.14} className="col-lg-7">
-            <div className="custom-card p-4 p-md-4 position-relative overflow-hidden">
+            <BorderGlow
+              className="p-4 p-md-4 position-relative overflow-hidden"
+              borderRadius={18}
+              edgeSensitivity={35}
+              glowRadius={35}
+              glowIntensity={1.2}
+              colors={['#00d2ff', '#a855f7', '#38bdf8']}
+            >
               {/* Decorative Matrix Dots Pattern in Top Right Corner */}
               <div className="position-absolute top-0 end-0 p-4 opacity-25 pointer-events-none d-none d-sm-block">
                 <svg width="60" height="60" viewBox="0 0 60 60" fill="currentColor" className="text-primary">
@@ -260,7 +295,7 @@ export default function Contact() {
                   Thank you! Your message has been sent successfully.
                 </div>
               )}
-            </div>
+            </BorderGlow>
           </ScrollReveal>
         </div>
       </div>
