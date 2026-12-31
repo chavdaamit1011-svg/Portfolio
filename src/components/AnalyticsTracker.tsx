@@ -25,11 +25,22 @@ function extractElementLabel(el: HTMLElement): string {
   return el.tagName.toLowerCase() === 'a' ? 'Link' : 'Button'
 }
 
+function isAdminContext(): boolean {
+  if (typeof window === 'undefined') return false
+  const host = window.location.hostname.toLowerCase()
+  return (
+    host === 'admin.chavdaamit.in' ||
+    host.startsWith('admin.') ||
+    window.location.pathname.startsWith('/admin')
+  )
+}
+
 export default function AnalyticsTracker() {
   const location = useLocation()
 
   // Track route changes & page duration
   useEffect(() => {
+    if (isAdminContext()) return
     trackPageView(location.pathname)
   }, [location.pathname])
 
@@ -68,8 +79,8 @@ export default function AnalyticsTracker() {
       const target = event.target as HTMLElement | null
       if (!target) return
 
-      // Ignore clicks inside Admin Panel
-      if (window.location.pathname.startsWith('/admin')) return
+      // Ignore clicks inside Admin Panel or admin subdomain
+      if (isAdminContext()) return
 
       const clickable = target.closest(
         'button, a, [role="button"], [data-track]'

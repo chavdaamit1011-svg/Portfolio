@@ -47,10 +47,24 @@ function HomePage() {
   )
 }
 
+function checkIsAdminHost(): boolean {
+  if (typeof window === 'undefined') return false
+  const host = window.location.hostname.toLowerCase()
+  return host === 'admin.chavdaamit.in' || host.startsWith('admin.')
+}
+
+function checkIsLocalHost(): boolean {
+  if (typeof window === 'undefined') return false
+  const host = window.location.hostname.toLowerCase()
+  return host === 'localhost' || host === '127.0.0.1'
+}
+
 function AppContent({ theme, toggleTheme }: { theme: ThemeMode; toggleTheme: () => void }) {
   const location = useLocation()
   const isHomePage = location.pathname === '/'
-  const isAdminPage = location.pathname.startsWith('/admin')
+  const isAdminSubdomain = checkIsAdminHost()
+  const isLocalAdminRoute = checkIsLocalHost() && location.pathname.startsWith('/admin')
+  const isAdminPage = isAdminSubdomain || isLocalAdminRoute
 
   if (isAdminPage) {
     return (
@@ -117,7 +131,7 @@ export default function App() {
   const [showWelcome, setShowWelcome] = useState(() => {
     if (typeof window === 'undefined') return false
     const path = window.location.pathname
-    if (path.startsWith('/admin')) return false
+    if (checkIsAdminHost() || (checkIsLocalHost() && path.startsWith('/admin'))) return false
     const navEntries = performance.getEntriesByType?.('navigation') as PerformanceNavigationTiming[] | undefined
     const isReload = navEntries?.[0]?.type === 'reload'
     if (isReload) return false
@@ -128,7 +142,7 @@ export default function App() {
     const path = window.location.pathname
     const navEntries = performance.getEntriesByType?.('navigation') as PerformanceNavigationTiming[] | undefined
     const isReload = navEntries?.[0]?.type === 'reload'
-    if (path.startsWith('/admin')) return isReload
+    if (checkIsAdminHost() || (checkIsLocalHost() && path.startsWith('/admin'))) return isReload
     return isReload || path !== '/' || sessionStorage.getItem('portfolio_welcome_shown') === '1'
   })
 

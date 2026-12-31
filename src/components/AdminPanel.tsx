@@ -416,13 +416,18 @@ export default function AdminPanel() {
             <span className="small" style={{ color: '#64748b' }}>
               PIN: <strong style={{ color: '#1e293b' }}>admin123</strong>
             </span>
-            <Link
-              to="/"
+            <a
+              href={
+                typeof window !== 'undefined' &&
+                window.location.hostname.toLowerCase().startsWith('admin.')
+                  ? 'https://chavdaamit.in'
+                  : '/'
+              }
               className="text-decoration-none small fw-semibold d-inline-flex align-items-center gap-1"
               style={{ color: '#2563eb' }}
             >
               <ArrowLeft size={14} /> Back to Portfolio
-            </Link>
+            </a>
           </div>
         </motion.div>
       </div>
