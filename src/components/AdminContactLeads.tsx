@@ -16,6 +16,7 @@ import {
   Inbox,
 } from 'lucide-react'
 import MotionButton from './MotionButton'
+import type { ConfirmModalState } from './ConfirmModal'
 import { formatRelativeTime } from '../utils/analytics'
 
 export type LeadStatus = 'new' | 'read' | 'replied'
@@ -36,6 +37,7 @@ export interface ContactLeadRecord {
 
 interface AdminContactLeadsProps {
   onToast: (msg: string) => void
+  onConfirm: (cfg: Omit<ConfirmModalState, 'open'>) => void
 }
 
 function formatDisplayIp(ip?: string): string {
@@ -57,7 +59,7 @@ const STATUS_BADGES: Record<LeadStatus, { bg: string; color: string; label: stri
   replied: { bg: '#dcfce7', color: '#15803d', label: 'Replied' },
 }
 
-export default function AdminContactLeads({ onToast }: AdminContactLeadsProps) {
+export default function AdminContactLeads({ onToast, onConfirm }: AdminContactLeadsProps) {
   const [leads, setLeads] = useState<ContactLeadRecord[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -364,7 +366,19 @@ export default function AdminContactLeads({ onToast }: AdminContactLeadsProps) {
                         <CheckCheck size={14} /> Replied
                       </MotionButton>
                     )}
-                    <MotionButton variant="danger" onClick={() => void deleteLead(lead.id)}>
+                    <MotionButton
+                      variant="danger"
+                      onClick={() =>
+                        onConfirm({
+                          title: 'Delete contact lead?',
+                          message: `Message from "${lead.name}" will be permanently removed from MongoDB.`,
+                          confirmLabel: 'Delete',
+                          tone: 'danger',
+                          icon: 'trash',
+                          onConfirm: () => void deleteLead(lead.id),
+                        })
+                      }
+                    >
                       <Trash2 size={14} />
                     </MotionButton>
                   </div>

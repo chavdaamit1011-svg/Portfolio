@@ -64,6 +64,7 @@ import DateRangeFilter, {
   filterAnalyticsByDateRange,
   type DateRangeState,
 } from './DateRangeFilter'
+import ConfirmModal, { type ConfirmModalState } from './ConfirmModal'
 import LiquidBubbles from './LiquidBubbles'
 import {
   getContentStore,
@@ -205,6 +206,11 @@ export default function AdminPanel() {
   const [deviceFilter, setDeviceFilter] = useState<'All' | 'Desktop' | 'Mobile' | 'Tablet'>('All')
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [confirmState, setConfirmState] = useState<ConfirmModalState | null>(null)
+
+  const askConfirm = (cfg: Omit<ConfirmModalState, 'open'>) => {
+    setConfirmState({ open: true, ...cfg })
+  }
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -1024,19 +1030,28 @@ export default function AdminPanel() {
               variant="danger"
               className="w-100 justify-content-center"
               onClick={() => {
-                const sessionId = sessionStorage.getItem(ADMIN_SESSION_ID_KEY) || ''
-                if (sessionId) {
-                  void fetch('/api/security/sessions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'revoke', sessionId }),
-                  }).catch(() => {})
-                }
-                sessionStorage.removeItem(AUTH_SESSION_KEY)
-                sessionStorage.removeItem(ADMIN_SESSION_ID_KEY)
-                setUnlocked(false)
-                setPinInput('')
-                setSelectedVisitor(null)
+                askConfirm({
+                  title: 'Sign out of Admin Panel?',
+                  message: 'You will need your PIN and email OTP to sign back in.',
+                  confirmLabel: 'Logout',
+                  tone: 'danger',
+                  icon: 'logout',
+                  onConfirm: () => {
+                    const sessionId = sessionStorage.getItem(ADMIN_SESSION_ID_KEY) || ''
+                    if (sessionId) {
+                      void fetch('/api/security/sessions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'revoke', sessionId }),
+                      }).catch(() => {})
+                    }
+                    sessionStorage.removeItem(AUTH_SESSION_KEY)
+                    sessionStorage.removeItem(ADMIN_SESSION_ID_KEY)
+                    setUnlocked(false)
+                    setPinInput('')
+                    setSelectedVisitor(null)
+                  },
+                })
               }}
             >
               <LogOut size={16} /> Logout
@@ -1068,10 +1083,20 @@ export default function AdminPanel() {
                     <MotionButton
                       variant="danger"
                       onClick={() => {
-                        clearAnalyticsStore()
-                        setStore(getAnalyticsStore())
-                        setSelectedVisitor(null)
-                        showToast('Analytics data cleared')
+                        askConfirm({
+                          title: 'Clear all analytics data?',
+                          message:
+                            'This will permanently delete all visitors, page views, and button clicks from MongoDB.',
+                          confirmLabel: 'Yes, Clear All',
+                          tone: 'danger',
+                          icon: 'trash',
+                          onConfirm: () => {
+                            clearAnalyticsStore()
+                            setStore(getAnalyticsStore())
+                            setSelectedVisitor(null)
+                            showToast('Analytics data cleared')
+                          },
+                        })
                       }}
                     >
                       <Trash2 size={15} /> Clear
@@ -1591,13 +1616,14 @@ export default function AdminPanel() {
             </div>
               </motion.div>
             ) : activeTab === 'leads' ? (
-              <AdminContactLeads key="leads" onToast={showToast} />
+              <AdminContactLeads key="leads" onToast={showToast} onConfirm={askConfirm} />
             ) : activeTab === 'resume' ? (
-              <AdminResumeManager key="resume" onToast={showToast} />
+              <AdminResumeManager key="resume" onToast={showToast} onConfirm={askConfirm} />
             ) : activeTab === 'security' ? (
               <AdminSecurityManager
                 key="security"
                 onToast={showToast}
+                onConfirm={askConfirm}
                 currentSessionId={
                   typeof window !== 'undefined'
                     ? sessionStorage.getItem(ADMIN_SESSION_ID_KEY) || ''
@@ -1612,11 +1638,15 @@ export default function AdminPanel() {
                 content={content}
                 onUpdate={handleContentUpdate}
                 onToast={showToast}
+                onConfirm={askConfirm}
               />
             )}
           </AnimatePresence>
         </main>
       </div>
+
+      {/* Global Confirmation Popup Modal */}
+      <ConfirmModal state={confirmState} onClose={() => setConfirmState(null)} />
     </div>
   )
 }

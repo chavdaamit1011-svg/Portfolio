@@ -15,6 +15,7 @@ import {
   Wifi,
 } from 'lucide-react'
 import MotionButton from './MotionButton'
+import type { ConfirmModalState } from './ConfirmModal'
 import { formatRelativeTime } from '../utils/analytics'
 
 interface BlockedIpRecord {
@@ -66,6 +67,7 @@ interface LoginAttemptRecord {
 
 interface AdminSecurityManagerProps {
   onToast: (msg: string) => void
+  onConfirm: (cfg: Omit<ConfirmModalState, 'open'>) => void
   currentSessionId?: string
   currentDeviceId?: string
 }
@@ -95,6 +97,7 @@ const ACTION_BADGES: Record<string, { bg: string; color: string; label: string }
 
 export default function AdminSecurityManager({
   onToast,
+  onConfirm,
   currentSessionId = '',
   currentDeviceId = '',
 }: AdminSecurityManagerProps) {
@@ -350,7 +353,15 @@ export default function AdminSecurityManager({
                     <div className="d-flex flex-wrap align-items-center gap-2">
                       <MotionButton
                         onClick={() =>
-                          void handleSessionAction('revoke', { sessionId: s.sessionId })
+                          onConfirm({
+                            title: 'Remove this device?',
+                            message: `${s.os} • ${s.browser} (${formatDisplayIp(s.currentIp)}) will be signed out automatically.`,
+                            confirmLabel: 'Remove & Sign Out',
+                            tone: 'warning',
+                            icon: 'logout',
+                            onConfirm: () =>
+                              void handleSessionAction('revoke', { sessionId: s.sessionId }),
+                          })
                         }
                       >
                         <LogOut size={14} /> Remove
@@ -358,7 +369,15 @@ export default function AdminSecurityManager({
                       <MotionButton
                         variant="danger"
                         onClick={() =>
-                          void handleSessionAction('block_device', { deviceId: s.deviceId })
+                          onConfirm({
+                            title: 'Block this device permanently?',
+                            message: `${s.os} • ${s.browser} (${formatDisplayIp(s.currentIp)}) will be auto-logged out and blocked from signing in even on a different Wi-Fi/IP.`,
+                            confirmLabel: 'Block Device',
+                            tone: 'danger',
+                            icon: 'block',
+                            onConfirm: () =>
+                              void handleSessionAction('block_device', { deviceId: s.deviceId }),
+                          })
                         }
                       >
                         <Ban size={14} /> Block Device
@@ -413,7 +432,15 @@ export default function AdminSecurityManager({
                         variant="primary"
                         className="py-1 px-3"
                         onClick={() =>
-                          void handleSessionAction('unblock_device', { deviceId: d.deviceId })
+                          onConfirm({
+                            title: 'Unblock this device?',
+                            message: `${d.os} • ${d.browser} will be allowed to log in again with PIN & OTP.`,
+                            confirmLabel: 'Unblock',
+                            tone: 'primary',
+                            icon: 'alert',
+                            onConfirm: () =>
+                              void handleSessionAction('unblock_device', { deviceId: d.deviceId }),
+                          })
                         }
                       >
                         <Unlock size={13} /> Unblock
@@ -473,7 +500,16 @@ export default function AdminSecurityManager({
                       <MotionButton
                         variant="primary"
                         className="py-1 px-3"
-                        onClick={() => void handleUnblockIp(b.ip)}
+                        onClick={() =>
+                          onConfirm({
+                            title: 'Unblock this IP address?',
+                            message: `${formatDisplayIp(b.ip)} will be allowed to attempt Admin login again.`,
+                            confirmLabel: 'Unblock IP',
+                            tone: 'primary',
+                            icon: 'alert',
+                            onConfirm: () => void handleUnblockIp(b.ip),
+                          })
+                        }
                       >
                         <Unlock size={13} /> Unblock
                       </MotionButton>

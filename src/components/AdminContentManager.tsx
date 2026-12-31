@@ -29,6 +29,7 @@ import {
 } from '../utils/portfolioContent'
 import { validateImageFile, validatePdfFile } from '../utils/fileValidation'
 import MotionButton from './MotionButton'
+import type { ConfirmModalState } from './ConfirmModal'
 
 function isPdfMediaUrl(url: string): boolean {
   if (!url) return false
@@ -41,6 +42,7 @@ interface AdminContentManagerProps {
   content: PortfolioContentStore
   onUpdate: <K extends ContentSectionKey>(section: K, items: PortfolioContentStore[K]) => void
   onToast: (msg: string) => void
+  onConfirm: (cfg: Omit<ConfirmModalState, 'open'>) => void
 }
 
 function ImageLogoPicker({
@@ -177,6 +179,7 @@ export default function AdminContentManager({
   content,
   onUpdate,
   onToast,
+  onConfirm,
 }: AdminContentManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
@@ -576,8 +579,17 @@ export default function AdminContentManager({
                         variant="danger"
                         className="py-1 px-3"
                         onClick={() => {
-                          onUpdate('projects', content.projects.filter((x) => x.id !== p.id))
-                          onToast('Project deleted')
+                          onConfirm({
+                            title: 'Delete project?',
+                            message: `"${p.title}" and its thumbnail will be permanently removed.`,
+                            confirmLabel: 'Delete',
+                            tone: 'danger',
+                            icon: 'trash',
+                            onConfirm: () => {
+                              onUpdate('projects', content.projects.filter((x) => x.id !== p.id))
+                              onToast('Project deleted')
+                            },
+                          })
                         }}
                       >
                         <Trash2 size={13} />
@@ -689,8 +701,17 @@ export default function AdminContentManager({
                   <button
                     type="button"
                     onClick={() => {
-                      onUpdate('skills', content.skills.filter((x) => x.id !== s.id))
-                      onToast('Skill deleted')
+                      onConfirm({
+                        title: 'Delete skill?',
+                        message: `"${s.name}" will be removed from your skills list.`,
+                        confirmLabel: 'Delete',
+                        tone: 'danger',
+                        icon: 'trash',
+                        onConfirm: () => {
+                          onUpdate('skills', content.skills.filter((x) => x.id !== s.id))
+                          onToast('Skill deleted')
+                        },
+                      })
                     }}
                     className="border-0 bg-transparent p-0"
                     style={{ color: '#dc2626', cursor: 'pointer' }}
@@ -837,8 +858,17 @@ export default function AdminContentManager({
                       variant="danger"
                       className="py-1 px-3"
                       onClick={() => {
-                        onUpdate('certificates', content.certificates.filter((x) => x.id !== c.id))
-                        onToast('Certificate deleted')
+                        onConfirm({
+                          title: 'Delete certificate?',
+                          message: `"${c.title}" and its attached image/PDF will be permanently removed.`,
+                          confirmLabel: 'Delete',
+                          tone: 'danger',
+                          icon: 'trash',
+                          onConfirm: () => {
+                            onUpdate('certificates', content.certificates.filter((x) => x.id !== c.id))
+                            onToast('Certificate deleted')
+                          },
+                        })
                       }}
                     >
                       <Trash2 size={13} />
@@ -990,8 +1020,17 @@ export default function AdminContentManager({
                     variant="danger"
                     className="py-1 px-3"
                     onClick={() => {
-                      onUpdate('experience', content.experience.filter((item) => item.id !== x.id))
-                      onToast('Experience deleted')
+                      onConfirm({
+                        title: 'Delete experience?',
+                        message: `"${x.role}" at "${x.company}" will be permanently removed.`,
+                        confirmLabel: 'Delete',
+                        tone: 'danger',
+                        icon: 'trash',
+                        onConfirm: () => {
+                          onUpdate('experience', content.experience.filter((item) => item.id !== x.id))
+                          onToast('Experience deleted')
+                        },
+                      })
                     }}
                   >
                     <Trash2 size={13} />
@@ -1135,8 +1174,17 @@ export default function AdminContentManager({
                     variant="danger"
                     className="py-1 px-3"
                     onClick={() => {
-                      onUpdate('education', content.education.filter((item) => item.id !== ed.id))
-                      onToast('Education deleted')
+                      onConfirm({
+                        title: 'Delete education?',
+                        message: `"${ed.degree}" from "${ed.institution}" will be permanently removed.`,
+                        confirmLabel: 'Delete',
+                        tone: 'danger',
+                        icon: 'trash',
+                        onConfirm: () => {
+                          onUpdate('education', content.education.filter((item) => item.id !== ed.id))
+                          onToast('Education deleted')
+                        },
+                      })
                     }}
                   >
                     <Trash2 size={13} />

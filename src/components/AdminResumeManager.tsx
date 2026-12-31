@@ -10,12 +10,14 @@ import {
 import { fileToDataUrl } from '../utils/portfolioContent'
 import { validatePdfFile } from '../utils/fileValidation'
 import MotionButton from './MotionButton'
+import type { ConfirmModalState } from './ConfirmModal'
 
 interface AdminResumeManagerProps {
   onToast: (msg: string) => void
+  onConfirm: (cfg: Omit<ConfirmModalState, 'open'>) => void
 }
 
-export default function AdminResumeManager({ onToast }: AdminResumeManagerProps) {
+export default function AdminResumeManager({ onToast, onConfirm }: AdminResumeManagerProps) {
   const [resume, setResume] = useState<ManagedResume>(() => getStoredResume())
   const [fileNameInput, setFileNameInput] = useState(resume.fileName)
   const [urlInput, setUrlInput] = useState(resume.fileUrl.startsWith('data:') ? '' : resume.fileUrl)
@@ -108,7 +110,19 @@ export default function AdminResumeManager({ onToast }: AdminResumeManagerProps)
               <Download size={15} /> Download
             </MotionButton>
           </a>
-          <MotionButton variant="danger" onClick={handleReset}>
+          <MotionButton
+            variant="danger"
+            onClick={() =>
+              onConfirm({
+                title: 'Reset resume to default?',
+                message: 'Your custom uploaded resume PDF will be removed and replaced with the default portfolio PDF.',
+                confirmLabel: 'Reset Default',
+                tone: 'danger',
+                icon: 'trash',
+                onConfirm: handleReset,
+              })
+            }
+          >
             <RotateCcw size={15} /> Reset Default
           </MotionButton>
         </div>
