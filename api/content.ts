@@ -68,11 +68,11 @@ function validateSectionItems(section: string, items: unknown[]): boolean {
       if (!validateMediaField(item.fileUrl, ['pdf'], MAX_PDF_BYTES)) return false
     } else if (section === 'projects') {
       if (!isStrictString(item.title, 1, 120)) return false
-      if (!validateMediaField(item.imgUrl, ['image'], MAX_IMAGE_BYTES)) return false
+      if (!validateMediaField(item.imgUrl, ['image', 'pdf'], MAX_PDF_BYTES)) return false
       if (!isSafeHttpUrl(item.liveUrl) || !isSafeHttpUrl(item.githubUrl)) return false
     } else if (section === 'certificates') {
       if (!isStrictString(item.title, 1, 160)) return false
-      if (!validateMediaField(item.imageUrl, ['image'], MAX_IMAGE_BYTES)) return false
+      if (!validateMediaField(item.imageUrl, ['image', 'pdf'], MAX_PDF_BYTES)) return false
       if (!isSafeHttpUrl(item.credentialUrl)) return false
     } else if (section === 'experience') {
       if (!isStrictString(item.role, 1, 140) || !isStrictString(item.company, 1, 140)) return false

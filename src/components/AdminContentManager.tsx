@@ -13,6 +13,7 @@ import {
   Award,
   FolderGit2,
   Code2,
+  FileText,
 } from 'lucide-react'
 import {
   type ContentSectionKey,
@@ -25,8 +26,14 @@ import {
   makeContentId,
   fileToDataUrl,
 } from '../utils/portfolioContent'
-import { validateImageFile } from '../utils/fileValidation'
+import { validateImageFile, validatePdfFile } from '../utils/fileValidation'
 import MotionButton from './MotionButton'
+
+function isPdfMediaUrl(url: string): boolean {
+  if (!url) return false
+  const lower = url.toLowerCase()
+  return lower.startsWith('data:application/pdf') || /\.pdf(\?.*|#.*)?$/.test(lower)
+}
 
 interface AdminContentManagerProps {
   section: ContentSectionKey
@@ -40,31 +47,51 @@ function ImageLogoPicker({
   value,
   onChange,
   onError,
+  allowPdf = false,
 }: {
   label: string
   value: string
   onChange: (val: string) => void
   onError?: (msg: string) => void
+  allowPdf?: boolean
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const check = await validateImageFile(file)
-    if (!check.valid) {
-      onError?.(check.error || 'Invalid image file')
-      e.target.value = ''
-      return
+
+    const isPdf = file.type.toLowerCase() === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+    if (isPdf && allowPdf) {
+      const check = await validatePdfFile(file)
+      if (!check.valid) {
+        onError?.(check.error || 'Invalid PDF file')
+        e.target.value = ''
+        return
+      }
+    } else {
+      const check = await validateImageFile(file)
+      if (!check.valid) {
+        onError?.(
+          allowPdf
+            ? 'Only PNG, JPG, WEBP, GIF images or valid PDF files are allowed.'
+            : check.error || 'Invalid image file'
+        )
+        e.target.value = ''
+        return
+      }
     }
+
     try {
       const dataUrl = await fileToDataUrl(file)
       onChange(dataUrl)
     } catch {
-      onError?.('Failed to read image file')
+      onError?.('Failed to read file')
     }
     e.target.value = ''
   }
+
+  const isPdfValue = isPdfMediaUrl(value)
 
   return (
     <div className="d-flex flex-column gap-2">
@@ -79,13 +106,20 @@ function ImageLogoPicker({
               width: 56,
               height: 56,
               borderRadius: 16,
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
+              background: isPdfValue ? '#fef2f2' : '#ffffff',
+              border: isPdfValue ? '1px solid #fecaca' : '1px solid #e2e8f0',
               overflow: 'hidden',
               flexShrink: 0,
             }}
           >
-            <img src={value} alt={label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            {isPdfValue ? (
+              <div className="d-flex flex-column align-items-center justify-content-center" style={{ color: '#dc2626' }}>
+                <FileText size={20} />
+                <span style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.04em' }}>PDF</span>
+              </div>
+            ) : (
+              <img src={value} alt={label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            )}
             <button
               type="button"
               onClick={() => onChange('')}
@@ -111,7 +145,7 @@ function ImageLogoPicker({
           type="text"
           value={value.startsWith('data:') ? '' : value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Paste image/logo URL or upload"
+          placeholder={allowPdf ? 'Paste image/PDF URL or upload' : 'Paste image/logo URL or upload'}
           className="clay-input flex-grow-1 px-3 py-2 small"
           style={{ minWidth: 180 }}
         />
@@ -119,12 +153,16 @@ function ImageLogoPicker({
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
+          accept={
+            allowPdf
+              ? 'image/png,image/jpeg,image/webp,image/gif,application/pdf,.pdf'
+              : 'image/png,image/jpeg,image/webp,image/gif'
+          }
           onChange={handleFile}
           className="d-none"
         />
         <MotionButton type="button" onClick={() => inputRef.current?.click()} className="py-2 px-3">
-          <Upload size={14} /> Upload
+          <Upload size={14} /> {allowPdf ? 'Upload Img/PDF' : 'Upload'}
         </MotionButton>
       </div>
     </div>
@@ -429,10 +467,11 @@ export default function AdminContentManager({
                     </div>
                     <div className="col-md-6">
                       <ImageLogoPicker
-                        label="Project Thumbnail / Logo"
+                        label="Project Thumbnail / PDF / Logo"
                         value={projForm.imgUrl}
                         onChange={(val) => setProjForm({ ...projForm, imgUrl: val })}
                         onError={onToast}
+                        allowPdf
                       />
                     </div>
                     <div className="col-12">
@@ -462,7 +501,33 @@ export default function AdminContentManager({
                 <motion.div key={p.id} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="col-md-6 col-xl-4">
                   <div className="clay-card p-3 h-100 d-flex flex-column gap-2">
                     {p.imgUrl && (
-                      <img src={p.imgUrl} alt={p.title} style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 16 }} />
+                      isPdfMediaUrl(p.imgUrl) ? (
+                        <div
+                          className="d-flex flex-column align-items-center justify-content-center gap-1"
+                          style={{
+                            width: '100%',
+                            height: 140,
+                            borderRadius: 16,
+                            background: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            color: '#dc2626',
+                          }}
+                        >
+                          <FileText size={32} />
+                          <span className="small fw-semibold">PDF Document</span>
+                          <a
+                            href={p.imgUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="small text-decoration-none fw-semibold"
+                            style={{ color: '#b91c1c' }}
+                          >
+                            Open PDF
+                          </a>
+                        </div>
+                      ) : (
+                        <img src={p.imgUrl} alt={p.title} style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 16 }} />
+                      )
                     )}
                     <div className="d-flex align-items-start justify-content-between gap-2">
                       <div>
@@ -697,10 +762,11 @@ export default function AdminContentManager({
                     </div>
                     <div className="col-md-6">
                       <ImageLogoPicker
-                        label="Certificate Image / Issuer Logo"
+                        label="Certificate Image / PDF / Logo"
                         value={certForm.imageUrl}
                         onChange={(val) => setCertForm({ ...certForm, imageUrl: val })}
                         onError={onToast}
+                        allowPdf
                       />
                     </div>
                     <div className="col-12">
@@ -720,7 +786,33 @@ export default function AdminContentManager({
               <div key={c.id} className="col-md-6 col-xl-4">
                 <div className="clay-card p-3 h-100 d-flex flex-column gap-2">
                   {c.imageUrl && (
-                    <img src={c.imageUrl} alt={c.title} style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 16 }} />
+                    isPdfMediaUrl(c.imageUrl) ? (
+                      <div
+                        className="d-flex flex-column align-items-center justify-content-center gap-1"
+                        style={{
+                          width: '100%',
+                          height: 140,
+                          borderRadius: 16,
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          color: '#dc2626',
+                        }}
+                      >
+                        <FileText size={32} />
+                        <span className="small fw-semibold">Certificate PDF</span>
+                        <a
+                          href={c.imageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="small text-decoration-none fw-semibold"
+                          style={{ color: '#b91c1c' }}
+                        >
+                          Open PDF
+                        </a>
+                      </div>
+                    ) : (
+                      <img src={c.imageUrl} alt={c.title} style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 16 }} />
+                    )
                   )}
                   <div className="fw-bold" style={{ color: '#0f172a' }}>{c.title}</div>
                   <div className="small" style={{ color: '#64748b' }}>
