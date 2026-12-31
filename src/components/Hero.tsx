@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import SEO from './SEO'
 import resumePdf from '../assets/Amit-1.pdf.pdf'
 
@@ -78,32 +79,54 @@ export default function Hero() {
           MERN Stack & Full Stack Web Developer based in Ahmedabad, Gujarat. Building high-performance React.js, Next.js, Node.js, and AI-driven web applications.
         </p>
 
-        {/* Perfectly Balanced Symmetrical Center Aligned Buttons Trio */}
+        {/* Perfectly Balanced Symmetrical Center Aligned Buttons Trio with Framer Motion */}
         <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mt-3 mb-4 w-100 mx-auto">
-          <Link
-            to="/projects"
-            className="btn btn-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center"
-            style={{ minWidth: '165px', maxWidth: '100%' }}
+          <motion.div
+            whileHover={{ y: -3, scale: 1.03 }}
+            whileTap={{ scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           >
-            View My Work
-          </Link>
-          <Link
-            to="/contact"
-            className="btn btn-outline-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center"
-            style={{ minWidth: '165px', maxWidth: '100%' }}
+            <Link
+              to="/projects"
+              data-track="Hero - View My Work"
+              className="btn btn-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center"
+              style={{ minWidth: '165px', maxWidth: '100%' }}
+            >
+              View My Work
+            </Link>
+          </motion.div>
+          <motion.div
+            whileHover={{ y: -3, scale: 1.03 }}
+            whileTap={{ scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           >
-            Contact Me
-          </Link>
-          <a
-            href={resumePdf}
-            download="Amit_Chavda_Resume.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-none d-md-inline-flex align-items-center justify-content-center gap-2 text-decoration-none"
-            style={{ minWidth: '185px', maxWidth: '100%' }}
+            <Link
+              to="/contact"
+              data-track="Hero - Contact Me"
+              className="btn btn-outline-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center"
+              style={{ minWidth: '165px', maxWidth: '100%' }}
+            >
+              Contact Me
+            </Link>
+          </motion.div>
+          <motion.div
+            whileHover={{ y: -3, scale: 1.03 }}
+            whileTap={{ scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            className="d-none d-md-inline-flex"
           >
-            <i className="bi bi-download"></i> Download Resume
-          </a>
+            <a
+              href={resumePdf}
+              download="Amit_Chavda_Resume.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-track="Hero - Download Resume"
+              className="btn btn-cyan rounded-pill px-4 py-3 fs-6 position-relative z-2 d-inline-flex align-items-center justify-content-center gap-2 text-decoration-none"
+              style={{ minWidth: '185px', maxWidth: '100%' }}
+            >
+              <i className="bi bi-download"></i> Download Resume
+            </a>
+          </motion.div>
         </div>
 
         {/* Hero Social Icon Bar */}

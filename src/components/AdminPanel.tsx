@@ -1,0 +1,920 @@
+import React, { useState, useEffect, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { motion, AnimatePresence } from 'framer-motion'
+import {
+  BarChart3,
+  Users,
+  MousePointerClick,
+  Monitor,
+  Smartphone,
+  Tablet,
+  Clock,
+  Eye,
+  ArrowLeft,
+  Download,
+  Trash2,
+  Sparkles,
+  Unlock,
+  Search,
+  CheckCircle2,
+  Copy,
+  Check,
+  Globe,
+  ShieldCheck,
+  Database,
+  ChevronRight,
+} from 'lucide-react'
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts'
+import {
+  getAnalyticsStore,
+  fetchAnalyticsFromMongo,
+  clearAnalyticsStore,
+  seedSampleAnalytics,
+  exportAnalyticsJSON,
+  formatDuration,
+  formatRelativeTime,
+  type AnalyticsStore,
+  type VisitorRecord,
+} from '../utils/analytics'
+import MotionButton from './MotionButton'
+import ActivityTrendChart from './ActivityTrendChart'
+import VisitorJourneyModal from './VisitorJourneyModal'
+import logoAmit from '../assets/logoAmit.png'
+import '../styles/admin.css'
+
+const ADMIN_PIN = 'admin123'
+const AUTH_SESSION_KEY = 'portfolio_admin_unlocked'
+const BAR_COLORS = ['#3b82f6', '#6366f1', '#0ea5e9', '#8b5cf6', '#14b8a6', '#f59e0b']
+
+function DeviceIcon({ type }: { type: 'Desktop' | 'Mobile' | 'Tablet' }) {
+  if (type === 'Mobile') return <Smartphone size={16} />
+  if (type === 'Tablet') return <Tablet size={16} />
+  return <Monitor size={16} />
+}
+
+export default function AdminPanel() {
+  const [unlocked, setUnlocked] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    return sessionStorage.getItem(AUTH_SESSION_KEY) === '1'
+  })
+  const [pinInput, setPinInput] = useState('')
+  const [pinError, setPinError] = useState('')
+
+  const [store, setStore] = useState<AnalyticsStore>(() => getAnalyticsStore())
+  const [dataSource, setDataSource] = useState<'mongodb' | 'local'>('local')
+  const [selectedVisitor, setSelectedVisitor] = useState<VisitorRecord | null>(null)
+  const [visitorSearch, setVisitorSearch] = useState('')
+  const [clickSearch, setClickSearch] = useState('')
+  const [deviceFilter, setDeviceFilter] = useState<'All' | 'Desktop' | 'Mobile' | 'Tablet'>('All')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const showToast = (msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast(null), 2600)
+  }
+
+  // Pull from MongoDB (Compass local / Atlas Vercel) with smooth fallback to localStorage
+  useEffect(() => {
+    let active = true
+
+    const sync = async () => {
+      const result = await fetchAnalyticsFromMongo()
+      if (!active) return
+      setDataSource(result.source)
+      setStore(result.store)
+    }
+
+    sync()
+    const onLocalUpdate = () => setStore(getAnalyticsStore())
+    window.addEventListener('portfolio-analytics-updated', onLocalUpdate)
+    window.addEventListener('storage', onLocalUpdate)
+    const interval = window.setInterval(sync, 8000)
+
+    return () => {
+      active = false
+      window.removeEventListener('portfolio-analytics-updated', onLocalUpdate)
+      window.removeEventListener('storage', onLocalUpdate)
+      window.clearInterval(interval)
+    }
+  }, [])
+
+  const handleUnlock = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (pinInput.trim() === ADMIN_PIN) {
+      sessionStorage.setItem(AUTH_SESSION_KEY, '1')
+      setUnlocked(true)
+      setPinError('')
+    } else {
+      setPinError('Incorrect PIN. Use admin123 for demo access.')
+    }
+  }
+
+  const handleCopy = (text: string, id: string) => {
+    navigator.clipboard?.writeText(text)
+    setCopiedId(id)
+    window.setTimeout(() => setCopiedId(null), 1500)
+    showToast(`Copied: ${text}`)
+  }
+
+  // Aggregated Metrics
+  const stats = useMemo(() => {
+    const totalVisitors = store.visitors.length
+    const totalPageViews = store.pageViews.length
+    const totalClicks = store.clicks.length
+    const totalDuration = store.pageViews.reduce((acc, p) => acc + (p.durationSec || 0), 0)
+    const avgDuration = totalPageViews > 0 ? Math.round(totalDuration / totalPageViews) : 0
+
+    const pageMap = new Map<string, { page: string; path: string; views: number; totalSec: number }>()
+    for (const pv of store.pageViews) {
+      const existing = pageMap.get(pv.path) || {
+        page: pv.pageTitle || pv.path,
+        path: pv.path,
+        views: 0,
+        totalSec: 0,
+      }
+      existing.views += 1
+      existing.totalSec += pv.durationSec || 0
+      pageMap.set(pv.path, existing)
+    }
+    const pageBreakdown = Array.from(pageMap.values())
+      .map((item) => ({
+        ...item,
+        avgSec: item.views > 0 ? Math.round(item.totalSec / item.views) : 0,
+      }))
+      .sort((a, b) => b.totalSec - a.totalSec)
+
+    const btnMap = new Map<string, { label: string; count: number; type: string }>()
+    for (const clk of store.clicks) {
+      const key = clk.label.toLowerCase()
+      const existing = btnMap.get(key) || {
+        label: clk.label,
+        count: 0,
+        type: clk.elementType,
+      }
+      existing.count += 1
+      btnMap.set(key, existing)
+    }
+    const topButtons = Array.from(btnMap.values()).sort((a, b) => b.count - a.count)
+
+    const devCounts = { Desktop: 0, Mobile: 0, Tablet: 0 }
+    for (const v of store.visitors) {
+      devCounts[v.deviceType] = (devCounts[v.deviceType] || 0) + 1
+    }
+    const deviceData = [
+      { name: 'Desktop', count: devCounts.Desktop },
+      { name: 'Mobile', count: devCounts.Mobile },
+      { name: 'Tablet', count: devCounts.Tablet },
+    ]
+
+    return {
+      totalVisitors,
+      totalPageViews,
+      totalClicks,
+      totalDuration,
+      avgDuration,
+      pageBreakdown,
+      topButtons,
+      deviceData,
+    }
+  }, [store])
+
+  const filteredVisitors = useMemo(() => {
+    const q = visitorSearch.trim().toLowerCase()
+    return store.visitors.filter((v) => {
+      if (deviceFilter !== 'All' && v.deviceType !== deviceFilter) return false
+      if (!q) return true
+      return (
+        v.deviceId.toLowerCase().includes(q) ||
+        v.browser.toLowerCase().includes(q) ||
+        v.os.toLowerCase().includes(q) ||
+        v.referrer.toLowerCase().includes(q) ||
+        v.lastPage.toLowerCase().includes(q) ||
+        v.timezone.toLowerCase().includes(q)
+      )
+    })
+  }, [store.visitors, visitorSearch, deviceFilter])
+
+  const filteredClicks = useMemo(() => {
+    const q = clickSearch.trim().toLowerCase()
+    if (!q) return store.clicks
+    return store.clicks.filter(
+      (c) =>
+        c.label.toLowerCase().includes(q) ||
+        c.path.toLowerCase().includes(q) ||
+        c.deviceId.toLowerCase().includes(q) ||
+        c.elementType.toLowerCase().includes(q)
+    )
+  }, [store.clicks, clickSearch])
+
+  // LOCK SCREEN
+  if (!unlocked) {
+    return (
+      <div className="admin-shell d-flex align-items-center justify-content-center p-3">
+        <motion.div
+          className="admin-orb"
+          style={{ width: 340, height: 340, background: '#bfdbfe', top: '8%', left: '10%' }}
+          animate={{ y: [0, 18, 0], x: [0, 10, 0] }}
+          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
+        />
+        <motion.div
+          className="admin-orb"
+          style={{ width: 300, height: 300, background: '#ddd6fe', bottom: '10%', right: '10%' }}
+          animate={{ y: [0, -16, 0], x: [0, -12, 0] }}
+          transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
+        />
+
+        <motion.div
+          initial={{ opacity: 0, y: 24, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="clay-card p-4 p-md-5 position-relative z-1"
+          style={{ width: '100%', maxWidth: 430 }}
+        >
+          <div className="d-flex align-items-center justify-content-between mb-4">
+            <div className="admin-logo-box">
+              <img src={logoAmit} alt="Amit Chavda Logo" className="admin-logo-img" style={{ height: 64 }} />
+            </div>
+            <span className="clay-badge" style={{ background: '#eff6ff', color: '#1d4ed8' }}>
+              <ShieldCheck size={14} /> Admin Panel
+            </span>
+          </div>
+
+          <h2 className="fw-bold mb-1" style={{ fontSize: '1.65rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
+            Admin Studio
+          </h2>
+          <p className="mb-4" style={{ color: '#64748b', fontSize: '0.92rem' }}>
+            Enter your access PIN to view live portfolio visitors, user journeys, page duration &amp; button clicks.
+          </p>
+
+          <form onSubmit={handleUnlock} className="d-flex flex-column gap-3">
+            <div>
+              <label className="form-label fw-semibold small" style={{ color: '#334155' }}>
+                Access PIN
+              </label>
+              <input
+                type="password"
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value)
+                  if (pinError) setPinError('')
+                }}
+                placeholder="Enter PIN (admin123)"
+                className="clay-input w-100 px-3 py-3"
+                autoFocus
+              />
+              {pinError && (
+                <p className="mt-2 mb-0 small fw-medium" style={{ color: '#dc2626' }}>
+                  {pinError}
+                </p>
+              )}
+            </div>
+
+            <MotionButton type="submit" variant="primary" className="w-100 py-3">
+              <Unlock size={17} /> Unlock Analytics Dashboard
+            </MotionButton>
+          </form>
+
+          <div
+            className="d-flex align-items-center justify-content-between mt-4 pt-3"
+            style={{ borderTop: '1px solid rgba(148,163,184,0.18)' }}
+          >
+            <span className="small" style={{ color: '#64748b' }}>
+              Demo PIN: <strong style={{ color: '#1e293b' }}>admin123</strong>
+            </span>
+            <Link
+              to="/"
+              className="text-decoration-none small fw-semibold d-inline-flex align-items-center gap-1"
+              style={{ color: '#2563eb' }}
+            >
+              <ArrowLeft size={14} /> Portfolio
+            </Link>
+          </div>
+        </motion.div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="admin-shell">
+      {/* Subtle pastel ambient orbs */}
+      <motion.div
+        className="admin-orb"
+        style={{ width: 380, height: 380, background: '#bfdbfe', top: -80, left: -80 }}
+        animate={{ y: [0, 20, 0] }}
+        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        className="admin-orb"
+        style={{ width: 340, height: 340, background: '#e0e7ff', top: '20%', right: -90 }}
+        animate={{ y: [0, -18, 0] }}
+        transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
+      />
+
+      {/* Toast Notification */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -18, scale: 0.95 }}
+            className="glass-panel position-fixed px-4 py-2 d-flex align-items-center gap-2"
+            style={{
+              top: 24,
+              right: 24,
+              zIndex: 1100,
+              borderRadius: 999,
+              color: '#0f172a',
+              fontWeight: 600,
+              fontSize: '0.85rem',
+            }}
+          >
+            <CheckCircle2 size={16} color="#16a34a" />
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Clickable User Journey Drawer */}
+      <VisitorJourneyModal
+        visitor={selectedVisitor}
+        pageViews={store.pageViews}
+        clicks={store.clicks}
+        onClose={() => setSelectedVisitor(null)}
+        onCopy={handleCopy}
+        copiedId={copiedId}
+      />
+
+      <div className="admin-layout">
+        {/* FIXED GLASSMORPHIC SIDEBAR */}
+        <aside className="glass-panel admin-sidebar">
+          <div className="admin-brand-row">
+            <div className="admin-logo-box">
+              <img src={logoAmit} alt="Amit Chavda Logo" className="admin-logo-img" />
+            </div>
+            <div className="d-flex flex-column justify-content-center overflow-hidden">
+              <div className="admin-brand-name text-truncate">
+                Chavda Amit
+              </div>
+              <div
+                style={{
+                  fontSize: '0.68rem',
+                  color: '#64748b',
+                  fontWeight: 600,
+                  letterSpacing: '0.09em',
+                  textTransform: 'uppercase',
+                  lineHeight: 1.2,
+                  marginTop: 2,
+                }}
+              >
+                Admin Panel
+              </div>
+            </div>
+          </div>
+
+          <nav className="admin-nav-list">
+            <motion.button
+              type="button"
+              whileHover={{ x: 2 }}
+              whileTap={{ scale: 0.98 }}
+              className="position-relative border-0 bg-transparent d-flex align-items-center gap-2 px-3 py-2 text-start flex-shrink-0 w-100"
+              style={{
+                borderRadius: 16,
+                cursor: 'pointer',
+                color: '#1d4ed8',
+                fontWeight: 700,
+                fontSize: '0.92rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  borderRadius: 16,
+                  background: 'linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)',
+                  boxShadow:
+                    '0 10px 20px -10px rgba(37, 99, 235, 0.24), inset 0 2px 3px rgba(255,255,255,0.95)',
+                  zIndex: 0,
+                }}
+              />
+              <span className="position-relative z-1 d-inline-flex align-items-center gap-2">
+                <BarChart3 size={18} strokeWidth={2.4} />
+                <span>Analytics</span>
+              </span>
+            </motion.button>
+          </nav>
+        </aside>
+
+        {/* FULLSCREEN UNIFIED ANALYTICS CONTENT */}
+        <main className="admin-main">
+          {/* FIXED GLASS TOP HEADER */}
+          <header className="glass-panel admin-header-fixed p-3 px-md-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div className="d-flex align-items-center gap-3">
+              <div>
+                <h1 className="fw-bold mb-0" style={{ fontSize: '1.32rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
+                  Analytics
+                </h1>
+                <p className="mb-0 small d-none d-sm-block" style={{ color: '#64748b' }}>
+                  Click any visitor row to view their full page-to-page journey &amp; button clicks
+                </p>
+              </div>
+              <span
+                className="clay-badge"
+                style={{
+                  background: dataSource === 'mongodb' ? '#dcfce7' : '#eff6ff',
+                  color: dataSource === 'mongodb' ? '#15803d' : '#1d4ed8',
+                }}
+              >
+                <Database size={12} />
+                {dataSource === 'mongodb' ? 'MongoDB Connected' : 'Local Mode'}
+              </span>
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <MotionButton
+                onClick={() => {
+                  seedSampleAnalytics()
+                  setStore(getAnalyticsStore())
+                  showToast('Demo visitor data loaded')
+                }}
+              >
+                <Sparkles size={15} /> Demo Data
+              </MotionButton>
+              <MotionButton onClick={() => exportAnalyticsJSON()}>
+                <Download size={15} /> Export
+              </MotionButton>
+              <MotionButton
+                variant="danger"
+                onClick={() => {
+                  clearAnalyticsStore()
+                  setStore(getAnalyticsStore())
+                  setSelectedVisitor(null)
+                  showToast('Analytics data cleared')
+                }}
+              >
+                <Trash2 size={15} /> Clear
+              </MotionButton>
+              <Link to="/" className="d-lg-none text-decoration-none">
+                <MotionButton>
+                  <ArrowLeft size={15} />
+                </MotionButton>
+              </Link>
+            </div>
+          </header>
+
+          {/* UNIFIED ANALYTICS BODY */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="d-flex flex-column gap-4"
+          >
+            {/* 1. KPI CARDS */}
+            <div className="row g-3">
+              {[
+                {
+                  label: 'Unique Visitors',
+                  value: stats.totalVisitors,
+                  sub: 'Click any user for journey',
+                  icon: Users,
+                  iconBg: 'linear-gradient(145deg, #eff6ff, #dbeafe)',
+                  iconColor: '#2563eb',
+                },
+                {
+                  label: 'Page Views',
+                  value: stats.totalPageViews,
+                  sub: `${stats.pageBreakdown.length} active pages`,
+                  icon: Eye,
+                  iconBg: 'linear-gradient(145deg, #f5f3ff, #ede9fe)',
+                  iconColor: '#7c3aed',
+                },
+                {
+                  label: 'Avg. Time / Page',
+                  value: formatDuration(stats.avgDuration),
+                  sub: `${formatDuration(stats.totalDuration)} total`,
+                  icon: Clock,
+                  iconBg: 'linear-gradient(145deg, #ecfeff, #cffafe)',
+                  iconColor: '#0284c7',
+                },
+                {
+                  label: 'Button Clicks',
+                  value: stats.totalClicks,
+                  sub: `${stats.topButtons.length} unique actions`,
+                  icon: MousePointerClick,
+                  iconBg: 'linear-gradient(145deg, #fef3c7, #fde68a)',
+                  iconColor: '#d97706',
+                },
+              ].map((kpi, idx) => {
+                const Icon = kpi.icon
+                return (
+                  <div key={kpi.label} className="col-6 col-xl-3">
+                    <motion.div
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: idx * 0.04, duration: 0.32 }}
+                      whileHover={{ y: -4 }}
+                      className="clay-card p-3 p-md-4 h-100"
+                    >
+                      <div className="d-flex align-items-center justify-content-between mb-3">
+                        <span className="small fw-semibold" style={{ color: '#64748b' }}>
+                          {kpi.label}
+                        </span>
+                        <div
+                          className="clay-icon"
+                          style={{ width: 42, height: 42, background: kpi.iconBg, color: kpi.iconColor }}
+                        >
+                          <Icon size={19} />
+                        </div>
+                      </div>
+                      <div
+                        className="fw-bold mb-1"
+                        style={{ fontSize: '1.8rem', color: '#0f172a', letterSpacing: '-0.03em' }}
+                      >
+                        {kpi.value}
+                      </div>
+                      <div className="small" style={{ color: '#64748b', fontSize: '0.78rem' }}>
+                        {kpi.sub}
+                      </div>
+                    </motion.div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* 2. ACTIVITY TREND CHART */}
+            <ActivityTrendChart pageViews={store.pageViews} clicks={store.clicks} />
+
+            {/* 3. CLICKABLE VISITORS & DEVICES TABLE (Main User Journey Entry) */}
+            <div className="clay-card p-4">
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                <div>
+                  <h5 className="fw-bold mb-0" style={{ color: '#0f172a' }}>Visitors &amp; User Journeys</h5>
+                  <span className="small" style={{ color: '#64748b' }}>
+                    Click any visitor row to inspect which pages they visited, how long they stayed, and which buttons they clicked
+                  </span>
+                </div>
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <div className="position-relative" style={{ minWidth: 220 }}>
+                    <Search
+                      size={15}
+                      color="#94a3b8"
+                      style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }}
+                    />
+                    <input
+                      type="text"
+                      value={visitorSearch}
+                      onChange={(e) => setVisitorSearch(e.target.value)}
+                      placeholder="Search device, OS, source..."
+                      className="clay-input w-100 py-2 ps-5 pe-3 small"
+                    />
+                  </div>
+                  <div className="d-flex flex-wrap align-items-center gap-2">
+                    {(['All', 'Desktop', 'Mobile', 'Tablet'] as const).map((type) => {
+                      const isActive = deviceFilter === type
+                      return (
+                        <motion.button
+                          key={type}
+                          type="button"
+                          onClick={() => setDeviceFilter(type)}
+                          whileHover={{ y: -2, scale: 1.03 }}
+                          whileTap={{ scale: 0.94, y: 0 }}
+                          transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                          className={`clay-btn position-relative py-2 px-3 ${isActive ? 'text-white border-transparent' : ''}`}
+                          style={{
+                            zIndex: 1,
+                            background: isActive ? 'transparent' : undefined,
+                            boxShadow: isActive ? 'none' : undefined,
+                          }}
+                        >
+                          {isActive && (
+                            <motion.span
+                              layoutId="device-filter-active-pill"
+                              transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                              style={{
+                                position: 'absolute',
+                                inset: 0,
+                                borderRadius: 999,
+                                background: 'linear-gradient(135deg, #4f8ff7 0%, #2563eb 55%, #1d4ed8 100%)',
+                                boxShadow:
+                                  '0 14px 26px -10px rgba(37, 99, 235, 0.55), inset 0 2px 5px rgba(255, 255, 255, 0.45), inset 0 -4px 8px rgba(15, 23, 42, 0.2)',
+                                zIndex: -1,
+                              }}
+                            />
+                          )}
+                          {type}
+                        </motion.button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="admin-scroll">
+                <table className="admin-table w-100 mb-0">
+                  <thead>
+                    <tr>
+                      <th>Device ID</th>
+                      <th>Device / OS</th>
+                      <th>Browser &amp; Screen</th>
+                      <th>Source</th>
+                      <th>Visits</th>
+                      <th>Time Spent</th>
+                      <th>Clicks</th>
+                      <th>Last Seen</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredVisitors.length > 0 ? (
+                      filteredVisitors.map((v) => (
+                        <tr
+                          key={v.deviceId}
+                          className="admin-clickable-row"
+                          onClick={() => setSelectedVisitor(v)}
+                          title="Click to view full user journey"
+                        >
+                          <td>
+                            <div className="d-flex align-items-center gap-2">
+                              <code className="small fw-semibold" style={{ color: '#1d4ed8' }}>
+                                {v.deviceId}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleCopy(v.deviceId, v.deviceId)
+                                }}
+                                className="border-0 bg-transparent p-1"
+                                style={{ color: '#64748b', cursor: 'pointer' }}
+                                title="Copy Device ID"
+                              >
+                                {copiedId === v.deviceId ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="d-inline-flex align-items-center gap-2 fw-medium">
+                              <DeviceIcon type={v.deviceType} /> {v.deviceType} • {v.os}
+                            </span>
+                          </td>
+                          <td className="small" style={{ color: '#475569' }}>
+                            {v.browser} ({v.screen})
+                          </td>
+                          <td>
+                            <span className="clay-badge" style={{ background: '#eff6ff', color: '#1d4ed8' }}>
+                              <Globe size={12} /> {v.referrer}
+                            </span>
+                          </td>
+                          <td className="fw-bold">{v.totalVisits}</td>
+                          <td className="fw-semibold" style={{ color: '#0284c7' }}>
+                            {formatDuration(v.totalDurationSec)}
+                          </td>
+                          <td className="fw-semibold" style={{ color: '#7c3aed' }}>
+                            {v.totalClicks}
+                          </td>
+                          <td className="small" style={{ color: '#64748b' }}>
+                            {formatRelativeTime(v.lastSeen)}
+                          </td>
+                          <td className="text-end">
+                            <span className="d-inline-flex align-items-center gap-1 small fw-semibold" style={{ color: '#2563eb' }}>
+                              Journey <ChevronRight size={15} />
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={9} className="text-center py-4" style={{ color: '#94a3b8' }}>
+                          No visitors found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 4. DEVICE BREAKDOWN + TOP CLICKED BUTTONS */}
+            <div className="row g-3 g-lg-4">
+              <div className="col-lg-5">
+                <div className="clay-card p-4 h-100 d-flex flex-column">
+                  <h5 className="fw-bold mb-1" style={{ color: '#0f172a' }}>Device Breakdown</h5>
+                  <span className="small mb-3" style={{ color: '#64748b' }}>Unique visitor devices</span>
+                  <div className="d-flex flex-column gap-3 my-auto">
+                    {stats.deviceData.map((d, i) => {
+                      const pct =
+                        stats.totalVisitors > 0 ? Math.round((d.count / stats.totalVisitors) * 100) : 0
+                      return (
+                        <div key={d.name}>
+                          <div className="d-flex align-items-center justify-content-between mb-1 small">
+                            <span
+                              className="d-inline-flex align-items-center gap-2 fw-semibold"
+                              style={{ color: '#334155' }}
+                            >
+                              <DeviceIcon type={d.name as 'Desktop' | 'Mobile' | 'Tablet'} />
+                              {d.name}
+                            </span>
+                            <span className="fw-bold" style={{ color: '#0f172a' }}>
+                              {d.count} <span className="fw-normal" style={{ color: '#64748b' }}>({pct}%)</span>
+                            </span>
+                          </div>
+                          <div style={{ height: 10, borderRadius: 999, background: '#e8eef7', overflow: 'hidden' }}>
+                            <motion.div
+                              initial={{ width: 0 }}
+                              animate={{ width: `${pct}%` }}
+                              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                              style={{
+                                height: '100%',
+                                borderRadius: 999,
+                                background: BAR_COLORS[i % BAR_COLORS.length],
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-lg-7">
+                <div className="clay-card p-4 h-100">
+                  <h5 className="fw-bold mb-1" style={{ color: '#0f172a' }}>Top Clicked Buttons</h5>
+                  <span className="small d-block mb-3" style={{ color: '#64748b' }}>
+                    Most interacted CTAs, links &amp; downloads
+                  </span>
+                  {stats.topButtons.length > 0 ? (
+                    <div className="d-flex flex-column gap-2">
+                      {stats.topButtons.slice(0, 6).map((btn) => (
+                        <div
+                          key={btn.label}
+                          className="d-flex align-items-center justify-content-between p-2 px-3"
+                          style={{ borderRadius: 16, background: 'rgba(241,245,251,0.85)' }}
+                        >
+                          <div className="d-flex align-items-center gap-2 text-truncate">
+                            <MousePointerClick size={15} color="#2563eb" />
+                            <span className="fw-semibold small text-truncate" style={{ color: '#1e293b' }}>
+                              {btn.label}
+                            </span>
+                            <span className="clay-badge" style={{ background: '#ffffff', color: '#64748b', fontSize: '0.68rem' }}>
+                              {btn.type}
+                            </span>
+                          </div>
+                          <span className="clay-badge flex-shrink-0" style={{ background: '#dbeafe', color: '#1d4ed8' }}>
+                            {btn.count} clicks
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="small mb-0" style={{ color: '#94a3b8' }}>No button clicks recorded yet.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* 5. PAGE DURATION + BUTTON CLICKS SUMMARY */}
+            <div className="row g-3 g-lg-4">
+              <div className="col-xl-5">
+                <div className="clay-card p-4 h-100">
+                  <h5 className="fw-bold mb-1" style={{ color: '#0f172a' }}>Time Spent by Page</h5>
+                  <p className="small mb-3" style={{ color: '#64748b' }}>
+                    Total seconds visitors stayed on each route
+                  </p>
+                  <div style={{ width: '100%', height: 210 }}>
+                    {stats.pageBreakdown.length > 0 ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={stats.pageBreakdown}
+                          margin={{ top: 10, right: 16, left: -10, bottom: 6 }}
+                        >
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="#cbd5e1"
+                            strokeOpacity={0.75}
+                          />
+                          <XAxis
+                            dataKey="page"
+                            tick={{ fill: '#6b7280', fontSize: 11 }}
+                            axisLine={{ stroke: '#9ca3af', strokeWidth: 1 }}
+                            tickLine={{ stroke: '#9ca3af', strokeWidth: 1 }}
+                            tickSize={4}
+                            interval={0}
+                            minTickGap={16}
+                          />
+                          <YAxis
+                            domain={[0, 'auto']}
+                            allowDecimals={false}
+                            tick={{ fill: '#6b7280', fontSize: 11 }}
+                            axisLine={{ stroke: '#9ca3af', strokeWidth: 1 }}
+                            tickLine={{ stroke: '#9ca3af', strokeWidth: 1 }}
+                            tickSize={4}
+                          />
+                          <Tooltip
+                            cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }}
+                            contentStyle={{
+                              background: '#ffffff',
+                              border: '1px solid #e5e7eb',
+                              borderRadius: 8,
+                              boxShadow: 'none',
+                              fontSize: '0.78rem',
+                              color: '#111827',
+                              padding: '6px 10px',
+                            }}
+                            labelStyle={{ fontWeight: 700, color: '#111827', marginBottom: 2 }}
+                          />
+                          <Bar
+                            dataKey="totalSec"
+                            name="Total Seconds"
+                            fill="#0f172a"
+                            barSize={6}
+                            radius={[0, 0, 0, 0]}
+                            isAnimationActive={false}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="h-100 d-flex align-items-center justify-content-center small" style={{ color: '#94a3b8' }}>
+                        No page duration data yet
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-xl-7">
+                <div className="clay-card p-4 h-100">
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div>
+                      <h5 className="fw-bold mb-0" style={{ color: '#0f172a' }}>Button &amp; Link Clicks</h5>
+                      <span className="small" style={{ color: '#64748b' }}>Filtered across all users</span>
+                    </div>
+                    <div className="position-relative" style={{ minWidth: 200 }}>
+                      <Search
+                        size={14}
+                        color="#94a3b8"
+                        style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }}
+                      />
+                      <input
+                        type="text"
+                        value={clickSearch}
+                        onChange={(e) => setClickSearch(e.target.value)}
+                        placeholder="Filter clicks..."
+                        className="clay-input w-100 py-2 ps-5 pe-3 small"
+                      />
+                    </div>
+                  </div>
+                  <div className="admin-scroll" style={{ maxHeight: 280 }}>
+                    <table className="admin-table w-100 mb-0">
+                      <thead>
+                        <tr>
+                          <th>Button / Label</th>
+                          <th>Page</th>
+                          <th>Target</th>
+                          <th>Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredClicks.length > 0 ? (
+                          filteredClicks.slice(0, 40).map((clk) => (
+                            <tr key={clk.id}>
+                              <td className="fw-bold">{clk.label}</td>
+                              <td>
+                                <code className="small" style={{ color: '#475569' }}>{clk.path}</code>
+                              </td>
+                              <td className="small text-truncate" style={{ maxWidth: 160, color: '#64748b' }}>
+                                {clk.target || '—'}
+                              </td>
+                              <td className="small" style={{ color: '#64748b' }}>
+                                {formatRelativeTime(clk.timestamp)}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} className="text-center py-4" style={{ color: '#94a3b8' }}>
+                              No button clicks recorded yet.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </main>
+      </div>
+    </div>
+  )
+}

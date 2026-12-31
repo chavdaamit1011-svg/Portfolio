@@ -200,12 +200,6 @@ body {
   letter-spacing: -0.5px;
 }
 
-/* Custom Selection */
-::selection {
-  background-color: rgba(0, 210, 255, 0.3);
-  color: #ffffff;
-}
-
 /* Loader Screen */
 .loader-overlay {
   position: fixed;
